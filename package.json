@@ -6,7 +6,9 @@
     "dev": "next dev --turbopack",
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "bot": "node scripts/bot-polling.mjs",
+    "telegram:setup": "node scripts/telegram-setup.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

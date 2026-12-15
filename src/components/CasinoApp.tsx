@@ -43,6 +43,7 @@ export function CasinoApp() {
   const [dicePick, setDicePick] = useState<"low" | "high">("high");
   const [diceRoll, setDiceRoll] = useState<number | null>(null);
   const [depositOpen, setDepositOpen] = useState(false);
+  const [inTelegram, setInTelegram] = useState(false);
 
   const stakes = currency === "stars" ? STAKE_STARS : STAKE_TON;
 
@@ -60,10 +61,13 @@ export function CasinoApp() {
     async function boot() {
       try {
         const tg = await waitForTelegram();
-        tg?.ready();
-        tg?.expand();
-        tg?.setHeaderColor?.("#07080c");
-        tg?.setBackgroundColor?.("#07080c");
+        if (tg) {
+          if (!cancelled) setInTelegram(true);
+          tg.ready();
+          tg.expand();
+          tg.setHeaderColor?.("#07080c");
+          tg.setBackgroundColor?.("#07080c");
+        }
 
         if (tg?.initData) {
           const res = await fetch("/api/auth/telegram", {
@@ -259,7 +263,9 @@ export function CasinoApp() {
               KASINO
             </p>
             <p className="mt-2 max-w-[16rem] text-sm text-[var(--muted)]">
-              Stars и TON за одним столом — слоты, рулетка, кости.
+              {inTelegram
+                ? "Mini App бота — Stars и TON, слоты, рулетка, кости."
+                : "Откройте из Telegram-бота для полного режима. Здесь доступно демо."}
             </p>
           </div>
           <button
