@@ -62,7 +62,6 @@ export function CasinoApp() {
   const [rouletteBet, setRouletteBet] = useState<"red" | "black" | "even" | "odd">("red");
   const [dicePick, setDicePick] = useState<"low" | "high">("high");
   const [diceRoll, setDiceRoll] = useState<number | null>(null);
-  const [depositOpen, setDepositOpen] = useState(false);
   const [inTelegram, setInTelegram] = useState(false);
 
   const stakes = currency === "stars" ? STAKE_STARS : STAKE_TON;
@@ -298,11 +297,9 @@ export function CasinoApp() {
         setStatus("Оплатите счёт и вернитесь — зачисление автоматическое");
         void syncStarsInvoice(data.invoiceId, amount);
       }
-      setDepositOpen(false);
       return;
     }
     setPlayer(data.player);
-    setDepositOpen(false);
     setStatus(`+${formatAmount(amount, currency)}`);
   }
 
@@ -347,7 +344,6 @@ export function CasinoApp() {
           className="btn btn-purple px-3 py-2 text-sm"
           onClick={() => {
             setCurrency("ton");
-            setDepositOpen(true);
             setTab("wallet");
           }}
         >
@@ -548,7 +544,6 @@ export function CasinoApp() {
             onClick={() => {
               haptic();
               setTab(id);
-              if (id === "wallet") setDepositOpen(false);
             }}
           >
             <span className="nav-ico" aria-hidden>
@@ -558,72 +553,6 @@ export function CasinoApp() {
           </button>
         ))}
       </nav>
-
-      {depositOpen ? (
-        <div className="sheet" role="dialog" aria-modal="true">
-          <div className="sheet-panel fade-up">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-bold">Пополнение</h2>
-              <button type="button" className="btn btn-soft px-3 py-1.5 text-sm" onClick={() => setDepositOpen(false)}>
-                Закрыть
-              </button>
-            </div>
-            <div className="pay-tabs mb-3">
-              <button
-                type="button"
-                className={`pay-tab ${currency === "ton" ? "active" : ""}`}
-                onClick={() => setCurrency("ton")}
-              >
-                <span className="connect-wallet-diamond" aria-hidden />
-                TON
-              </button>
-              <button
-                type="button"
-                className={`pay-tab ${currency === "stars" ? "active" : ""}`}
-                onClick={() => setCurrency("stars")}
-              >
-                <span aria-hidden>★</span>
-                Stars
-              </button>
-            </div>
-            {currency === "stars" ? (
-              <>
-                <p className="mb-3 text-sm text-[var(--muted)]">
-                  {payments?.stars
-                    ? "После оплаты Stars баланс обновится сразу."
-                    : "Демо-зачисление Stars."}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {[10, 50, 100, 250].map((amount) => (
-                    <button
-                      key={amount}
-                      type="button"
-                      className="btn btn-soft px-3 py-2 text-sm"
-                      onClick={() => void deposit(amount)}
-                    >
-                      +{amount} ★
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <TonDepositPanel
-                enabled={Boolean(payments?.tonConnect)}
-                onCredited={(p) => {
-                  setPlayer(p);
-                  setDepositOpen(false);
-                }}
-                onStatus={setStatus}
-              />
-            )}
-            {status ? (
-              <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
-                {status}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
     </main>
   );
 }
