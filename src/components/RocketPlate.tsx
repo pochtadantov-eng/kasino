@@ -49,27 +49,33 @@ function formatMult(n: number) {
   return `x${n.toFixed(2)}`;
 }
 
-/** Wavy climb: rises with a smooth S-curve left↔right. t in 0..1 */
+/** Cubic bezier helper */
+function cubic(t: number, p0: number, p1: number, p2: number, p3: number) {
+  const u = 1 - t;
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+}
+
+/**
+ * Flight path matching the drawn diagonal:
+ * starts low/flat from bottom-left, then arcs up to top-right.
+ */
 function wavePose(t: number) {
   const clamped = Math.max(0, Math.min(1, t));
-  // Horizontal wave while climbing
-  const wave = Math.sin(clamped * Math.PI * 2.35) * 0.145;
-  const x = 0.1 + clamped * 0.55 + wave;
-  const y = clamped;
-  // Tangent angle from vertical (asset already points ~45° up-right)
+  // Control points tuned to the red curve on the screenshot
+  const x = cubic(clamped, 0.05, 0.28, 0.55, 0.76);
+  const y = cubic(clamped, 0.1, 0.12, 0.4, 0.84);
   const dt = 0.02;
   const t2 = Math.min(1, clamped + dt);
-  const wave2 = Math.sin(t2 * Math.PI * 2.35) * 0.145;
-  const x2 = 0.1 + t2 * 0.55 + wave2;
+  const x2 = cubic(t2, 0.05, 0.28, 0.55, 0.76);
+  const y2 = cubic(t2, 0.1, 0.12, 0.4, 0.84);
   const dx = x2 - x;
-  const dy = t2 - clamped || 0.001;
-  // atan2(dx, dy): 0 = straight up; positive = tilting toward top-right
+  const dy = y2 - y || 0.001;
   const tiltFromVertical = (Math.atan2(dx, dy) * 180) / Math.PI;
-  // Photo rocket is drawn at ~45°; offset so it follows the path nose-first
-  const tiltDeg = tiltFromVertical - 8;
+  // Photo rocket is drawn ~45° up-right; align nose to path tangent
+  const tiltDeg = tiltFromVertical - 10;
   return {
     leftPct: x * 100,
-    bottomPct: 6 + y * 70,
+    bottomPct: y * 100,
     tiltDeg,
   };
 }

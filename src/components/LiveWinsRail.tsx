@@ -114,8 +114,8 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             src={src}
             alt=""
             className="live-win-img"
-            width={72}
-            height={72}
+            width={78}
+            height={104}
             loading="eager"
             decoding="async"
             onError={() => {
