@@ -1025,17 +1025,41 @@ body {
   border-color: rgba(124, 92, 255, 0.55);
 }
 
+.admin-screen {
+  min-height: calc(100vh - 160px);
+  padding-bottom: 24px;
+}
+
+.screen-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: #cfcfd6;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 4px 0 10px;
+  cursor: pointer;
+}
+
+.screen-back span {
+  font-size: 22px;
+  line-height: 1;
+  margin-top: -2px;
+}
+
 .admin-panel {
-  max-height: min(70vh, 560px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-height: min(70vh, 640px);
 }
 
 .admin-user-list {
   flex: 1;
-  min-height: 120px;
-  max-height: 240px;
+  min-height: 220px;
+  max-height: none;
   overflow-y: auto;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.06);
