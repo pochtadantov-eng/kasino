@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   GIFT_COLLECTIONS,
   giftImageUrl,
-  giftThumbUrl,
   type GiftCollection,
   type GiftTier,
 } from "@/lib/telegramGifts";
@@ -33,8 +32,8 @@ function pickGift(tier: GiftTier): OfferGift {
     name: collection.name,
     model,
     nftId,
-    imageUrl: giftImageUrl(collection.slug, nftId),
-    thumbUrl: giftThumbUrl(collection.slug),
+    imageUrl: giftImageUrl(collection.slug, nftId, "large"),
+    thumbUrl: giftImageUrl(collection.slug, nftId, "medium"),
     tier,
   };
 }
@@ -98,7 +97,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
   const [progress, setProgress] = useState(0);
   const [mult, setMult] = useState(1);
   const [gift, setGift] = useState<OfferGift>(() => pickGift("common"));
-  const [giftSrc, setGiftSrc] = useState(() => giftImageUrl("homemadecake", 1));
+  const [giftSrc, setGiftSrc] = useState(() => giftImageUrl("homemadecake", 1, "large"));
   const [boomKey, setBoomKey] = useState(0);
 
   const rafRef = useRef(0);

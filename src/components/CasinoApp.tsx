@@ -13,6 +13,7 @@ import {
   saveClaimedGift,
   type ClaimedGift,
 } from "@/lib/claimedGifts";
+import { giftImageUrl, sharpenGiftUrl } from "@/lib/telegramGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
@@ -857,10 +858,36 @@ function sampleInventoryGift(): ClaimedGift {
     name: "Scared Cat",
     model: "Midnight",
     nftId: 128,
-    imageUrl: "https://nft.fragment.com/gift/scaredcat-128.small.jpg",
+    imageUrl: giftImageUrl("scaredcat", 128, "large"),
     multiplier: 33.68,
     claimedAt: Date.now(),
   };
+}
+
+function GiftArt({
+  url,
+  className,
+  sizes = "(max-width: 480px) 45vw, 180px",
+}: {
+  url: string;
+  className?: string;
+  sizes?: string;
+}) {
+  const large = sharpenGiftUrl(url, "large");
+  const medium = sharpenGiftUrl(url, "medium");
+  const webp = sharpenGiftUrl(url, "webp");
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={large}
+      srcSet={`${medium} 360w, ${large} 720w, ${webp} 1080w`}
+      sizes={sizes}
+      alt=""
+      className={className}
+      loading="lazy"
+      decoding="async"
+    />
+  );
 }
 
 function WalletScreen({
@@ -1009,14 +1036,17 @@ function InventoryScreen({
   const adminUnlocked = isAdmin || adminGranted;
 
   useEffect(() => {
-    let list = loadClaimedGifts();
+    function withSharpArt(list: ClaimedGift[]) {
+      return list.map((g) => ({ ...g, imageUrl: sharpenGiftUrl(g.imageUrl, "large") }));
+    }
+    let list = withSharpArt(loadClaimedGifts());
     if (list.length === 0) {
-      list = saveClaimedGift(sampleInventoryGift());
+      list = withSharpArt(saveClaimedGift(sampleInventoryGift()));
     }
     setItems(list);
-    const onStorage = () => setItems(loadClaimedGifts());
+    const onStorage = () => setItems(withSharpArt(loadClaimedGifts()));
     window.addEventListener("storage", onStorage);
-    const timer = window.setInterval(() => setItems(loadClaimedGifts()), 1200);
+    const timer = window.setInterval(() => setItems(withSharpArt(loadClaimedGifts())), 1200);
     return () => {
       window.removeEventListener("storage", onStorage);
       window.clearInterval(timer);
@@ -1169,8 +1199,7 @@ function InventoryScreen({
             return (
               <article key={g.id} className="gift-card">
                 <div className="gift-card-media">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g.imageUrl} alt="" />
+                  <GiftArt url={g.imageUrl} />
                   <span className="gift-card-price">
                     {price.toFixed(2)} <TonIcon size={12} />
                   </span>
@@ -1374,8 +1403,7 @@ function UpgradeScreen({
             />
           </svg>
           <div className="upgrade-ring-core">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={gift.imageUrl} alt="" />
+            <GiftArt url={gift.imageUrl} sizes="120px" />
             <span className="upgrade-ring-pct">{chance}%</span>
           </div>
         </div>

@@ -10,7 +10,7 @@ export type GiftBackdrop = {
 export type GiftTier = "common" | "mid" | "rare";
 
 export type GiftCollection = {
-  /** Fragment slug → nft.fragment.com/gift/{slug}-{id}.small.jpg */
+  /** Fragment slug → nft.fragment.com/gift/{slug}-{id}.{quality}.jpg|webp */
   slug: string;
   name: string;
   models: string[];
@@ -139,8 +139,35 @@ export type LiveWin = {
 
 let winSeq = 0;
 
-export function giftImageUrl(slug: string, nftId: number) {
-  return `https://nft.fragment.com/gift/${slug}-${nftId}.small.jpg`;
+export type GiftImageQuality = "small" | "medium" | "large" | "webp";
+
+export function giftImageUrl(
+  slug: string,
+  nftId: number,
+  quality: GiftImageQuality = "large",
+) {
+  if (quality === "webp") {
+    return `https://nft.fragment.com/gift/${slug}-${nftId}.webp`;
+  }
+  return `https://nft.fragment.com/gift/${slug}-${nftId}.${quality}.jpg`;
+}
+
+/** Bump Fragment gift CDN URLs from .small to a sharper variant. */
+export function sharpenGiftUrl(
+  url: string,
+  quality: Exclude<GiftImageQuality, "small"> = "large",
+): string {
+  const match = url.match(
+    /^(https:\/\/nft\.fragment\.com\/gift\/)([^/]+)-(\d+)\.(?:small|medium|large)\.jpg$/i,
+  );
+  if (match) {
+    return giftImageUrl(match[2]!, Number(match[3]), quality);
+  }
+  const webp = url.match(/^(https:\/\/nft\.fragment\.com\/gift\/)([^/]+)-(\d+)\.webp$/i);
+  if (webp && quality !== "webp") {
+    return giftImageUrl(webp[2]!, Number(webp[3]), quality);
+  }
+  return url;
 }
 
 export function giftThumbUrl(slug: string) {
@@ -191,25 +218,31 @@ function createEnhancedGiftWin(player?: string): LiveWin {
     subtitle: collection.name,
     nft: true,
     nftId,
-    // Always Fragment .small.jpg (patterned backdrop) — never collection thumb on black
-    imageUrl: giftImageUrl(collection.slug, nftId),
-    thumbUrl: giftThumbUrl(collection.slug),
+    // Patterned Fragment backdrop — large JPG for sharp Live / inventory tiles
+    imageUrl: giftImageUrl(collection.slug, nftId, "large"),
+    thumbUrl: giftImageUrl(collection.slug, nftId, "medium"),
   };
 }
 
 export async function createReadyLiveWin(): Promise<LiveWin> {
-  // Retry a few enhanced gifts until a patterned .small.jpg loads
+  // Prefer large patterned backdrop; fall back to medium if needed
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const win = createEnhancedGiftWin();
     if (!win.imageUrl) continue;
     try {
-      await preloadImage(win.imageUrl, 1600);
+      await preloadImage(win.imageUrl, 2200);
       return win;
     } catch {
-      /* try another NFT */
+      if (win.thumbUrl) {
+        try {
+          await preloadImage(win.thumbUrl, 1600);
+          return { ...win, imageUrl: win.thumbUrl };
+        } catch {
+          /* try another NFT */
+        }
+      }
     }
   }
-  // Last resort: still a gift card (may flash until image recovers)
   return createEnhancedGiftWin();
 }
 

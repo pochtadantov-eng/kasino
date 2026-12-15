@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createReadyLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGifts";
+import {
+  createReadyLiveWin,
+  seedLiveWins,
+  sharpenGiftUrl,
+  type LiveWin,
+} from "@/lib/telegramGifts";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 const MAX_ITEMS = 16;
@@ -93,11 +98,17 @@ export function LiveWinsRail({
 }
 
 function LiveWinTile({ win }: { win: LiveWin }) {
-  const [src, setSrc] = useState(win.imageUrl ?? "");
+  const hi = win.imageUrl ? sharpenGiftUrl(win.imageUrl, "large") : "";
+  const mid = win.imageUrl
+    ? sharpenGiftUrl(win.imageUrl, "medium")
+    : win.thumbUrl
+      ? sharpenGiftUrl(win.thumbUrl, "medium")
+      : "";
+  const [src, setSrc] = useState(hi || mid);
 
   useEffect(() => {
-    setSrc(win.imageUrl ?? "");
-  }, [win.imageUrl, win.id]);
+    setSrc(hi || mid);
+  }, [hi, mid, win.id]);
 
   const isGift = win.kind === "gift";
 
@@ -111,13 +122,17 @@ function LiveWinTile({ win }: { win: LiveWin }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
+            srcSet={mid && hi ? `${mid} 1x, ${hi} 2x` : undefined}
             alt=""
             className="live-win-img"
             width={72}
             height={72}
             loading="eager"
             decoding="async"
-            onError={() => setSrc("")}
+            onError={() => {
+              if (src === hi && mid && mid !== hi) setSrc(mid);
+              else setSrc("");
+            }}
           />
         ) : win.kind === "ton" ? (
           <span className="live-win-icon-wrap live-win-icon-ton">

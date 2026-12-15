@@ -280,7 +280,11 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
+  image-rendering: auto;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
 }
 
 .live-win-icon-wrap {
@@ -1184,6 +1188,9 @@ body {
   object-fit: cover;
   object-position: center;
   display: block;
+  image-rendering: auto;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
 }
 
 .gift-card-price {
