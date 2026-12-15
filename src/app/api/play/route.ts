@@ -1,10 +1,22 @@
 import { requirePlayer } from "@/lib/auth";
 import { parseCurrency, parseStake, playDice, playRoulette, playSlots } from "@/lib/games";
 import { settleBet, toSessionPlayer } from "@/lib/players";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
+
+  const limited = rateLimit(`play:${auth.player.id}`, 90, 60 * 1000);
+  if (!limited.ok) {
+    return Response.json(
+      { error: "rate_limited", retryAfterSec: limited.retryAfterSec },
+      {
+        status: 429,
+        headers: { "retry-after": String(limited.retryAfterSec) },
+      },
+    );
+  }
 
   const body = (await request.json().catch(() => null)) as {
     game?: string;
