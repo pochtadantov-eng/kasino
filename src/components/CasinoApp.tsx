@@ -6,6 +6,7 @@ import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { RocketPlate } from "@/components/RocketPlate";
+import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 import {
   loadClaimedGifts,
@@ -220,9 +221,8 @@ export function CasinoApp() {
 
   function openUpgrade(gift?: ClaimedGift | null) {
     haptic();
-    const items = loadClaimedGifts();
     setReturnTab(tab === "inventory" || tab === "hub" ? tab : "home");
-    setUpgradeGift(gift ?? items[0] ?? sampleInventoryGift());
+    setUpgradeGift(gift ?? null);
     setTab("upgrade");
   }
 
@@ -674,7 +674,10 @@ export function CasinoApp() {
       ) : null}
 
       {tab === "upgrade" ? (
-        <UpgradeScreen gift={upgradeGift} onOpenInventory={() => setTab("inventory")} />
+        <UpgradeEpic
+          initialGift={upgradeGift}
+          onOpenInventory={() => setTab("inventory")}
+        />
       ) : null}
 
       {tab === "invite" ? (
@@ -1238,107 +1241,6 @@ function InventoryScreen({
           </div>
         </div>
       ) : null}
-    </section>
-  );
-}
-
-function UpgradeScreen({
-  gift,
-  onOpenInventory,
-}: {
-  gift: ClaimedGift | null;
-  onOpenInventory: () => void;
-}) {
-  const [chance, setChance] = useState(24);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<string>("");
-
-  useEffect(() => {
-    setChance(18 + Math.floor(Math.random() * 20));
-    setResult("");
-  }, [gift?.id]);
-
-  const ring = 2 * Math.PI * 52;
-  const dash = (chance / 100) * ring;
-
-  function rollUpgrade() {
-    if (!gift || busy) return;
-    setBusy(true);
-    setResult("");
-    window.setTimeout(() => {
-      const ok = Math.random() * 100 < chance;
-      setResult(ok ? `Улучшено! ×${(gift.multiplier * 1.25).toFixed(2)}` : "Не повезло — подарок на месте");
-      if (ok) setChance((c) => Math.min(92, c + 4));
-      setBusy(false);
-    }, 900);
-  }
-
-  if (!gift) {
-    return (
-      <section className="fade-up px-4 pb-4 pt-1">
-        <h2 className="section-title">Улучшение</h2>
-        <p className="mt-6 text-center text-sm text-[var(--muted)]">
-          Выберите подарок в инвентаре
-        </p>
-        <button type="button" className="btn btn-purple mt-4 w-full py-3" onClick={onOpenInventory}>
-          Открыть инвентарь
-        </button>
-      </section>
-    );
-  }
-
-  return (
-    <section className="fade-up px-4 pb-4 pt-1">
-      <h2 className="section-title">Улучшение</h2>
-      <p className="section-sub">Выбери подарок мечты</p>
-
-      <div className="upgrade-stage">
-        <div className="upgrade-ring-wrap" aria-hidden>
-          <svg viewBox="0 0 120 120" className="upgrade-ring-svg">
-            <circle cx="60" cy="60" r="52" className="upgrade-ring-track" />
-            <circle
-              cx="60"
-              cy="60"
-              r="52"
-              className="upgrade-ring-value"
-              style={{ strokeDasharray: `${dash} ${ring}` }}
-            />
-          </svg>
-          <div className="upgrade-ring-core">
-            <GiftArt url={gift.imageUrl} sizes="120px" />
-            <span className="upgrade-ring-pct">{chance}%</span>
-          </div>
-        </div>
-
-        <div className="upgrade-gift-meta">
-          <span className="gift-card-backdrop">
-            <span className="gift-card-dot" aria-hidden />
-            {gift.model}
-          </span>
-          <div className="upgrade-gift-name">{gift.name}</div>
-          <div className="upgrade-gift-sub">
-            #{gift.nftId} · сейчас ×{gift.multiplier.toFixed(2)}
-          </div>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        className="btn gift-btn gift-btn-upgrade upgrade-cta"
-        disabled={busy}
-        onClick={rollUpgrade}
-      >
-        {busy ? "Улучшаем…" : "Улучшить"}
-      </button>
-      {result ? (
-        <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
-          {result}
-        </p>
-      ) : (
-        <p className="mt-3 text-center text-xs text-[var(--muted)]">
-          Шанс успеха {chance}% · подарок остаётся у вас
-        </p>
-      )}
     </section>
   );
 }
