@@ -5,8 +5,8 @@ import { createReadyLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGi
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 const MAX_ITEMS = 16;
-/** Tile width + gap — must match CSS (.live-win width 78 + gap 10) */
-const STEP_PX = 88;
+/** Tile width + gap — must match CSS (.live-win width 72 + gap 8) */
+const STEP_PX = 80;
 
 export function LiveWinsRail({
   inTelegram,
@@ -63,15 +63,10 @@ export function LiveWinsRail({
   }, []);
 
   return (
-    <div className="live-block">
-      <div className="flex items-center gap-2 px-4 pb-2">
-        <span className="live-dot" aria-hidden />
-        <span className="text-sm font-semibold">Live</span>
-        <span className="text-xs text-[var(--muted)]">история онлайн</span>
-        <span className="ml-auto text-[10px] uppercase tracking-wide text-[var(--muted)]">
-          {inTelegram ? "Telegram" : "превью"}
-          {demo ? " · демо" : ""}
-        </span>
+    <div className="live-block" data-demo={demo || undefined} data-tg={inTelegram || undefined}>
+      <div className="live-side" aria-hidden>
+        <span className="live-dot" />
+        <span className="live-side-label">Live</span>
       </div>
 
       <div className="live-rail" aria-label="Лента выигрышей" aria-live="polite">
@@ -96,17 +91,12 @@ function LiveWinTile({ win }: { win: LiveWin }) {
   }, [win.imageUrl, win.id]);
 
   const isGift = win.kind === "gift";
-  // Same plate chrome for every kind — only media content differs
-  const style = isGift ? undefined : { background: "#121216" };
 
   return (
     <div
       className={`live-win live-win-${win.kind}${isGift ? " live-win-gift" : ""}`}
-      style={style}
       title={`${win.player}: ${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
-      {win.nft ? <span className="live-nft">NFT</span> : null}
-
       <div className="live-win-media">
         {isGift && src ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -114,32 +104,20 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             src={src}
             alt=""
             className="live-win-img"
-            width={78}
-            height={104}
+            width={72}
+            height={72}
             loading="eager"
             decoding="async"
-            onError={() => {
-              // Never fall back to black collection thumbs — hide broken patterned NFT
-              setSrc("");
-            }}
+            onError={() => setSrc("")}
           />
         ) : win.kind === "ton" ? (
           <span className="live-win-icon-wrap live-win-icon-ton">
-            <TonIcon size={36} />
+            <TonIcon size={34} />
           </span>
         ) : (
           <span className="live-win-icon-wrap live-win-icon-star">
-            <StarIcon size={30} variant="gold" />
+            <StarIcon size={28} variant="gold" />
           </span>
-        )}
-      </div>
-
-      <div className="live-win-meta">
-        <span className="live-win-title">{win.title}</span>
-        {win.nft && win.nftId != null ? (
-          <span className="live-win-id">#{win.nftId}</span>
-        ) : (
-          <span className="live-win-player">{win.player}</span>
         )}
       </div>
     </div>
