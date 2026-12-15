@@ -25,7 +25,9 @@ type TabId =
   | "inventory"
   | "invite"
   | "rewards"
-  | "upgrade";
+  | "upgrade"
+  | "admin"
+  | "admin-pin";
 type Payments = {
   stars: boolean;
   ton: boolean;
@@ -76,7 +78,6 @@ export function CasinoApp() {
   const [currency, setCurrency] = useState<Currency>("stars");
   const [stake, setStake] = useState(5);
   const [adminTaps, setAdminTaps] = useState(0);
-  const [adminOpen, setAdminOpen] = useState(false);
   const adminTapTimer = useRef<number | null>(null);
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState("");
@@ -244,6 +245,24 @@ export function CasinoApp() {
     setTab(returnTab);
   }
 
+  function openAdmin() {
+    haptic();
+    if (isAdmin || adminGranted) {
+      setTab("admin");
+      return;
+    }
+    if (adminPinGate) {
+      setTab("admin-pin");
+      return;
+    }
+    setStatus("Админ-доступ ещё не настроен");
+  }
+
+  function leaveAdmin() {
+    haptic();
+    setTab("inventory");
+  }
+
   useEffect(() => {
     const back = window.Telegram?.WebApp?.BackButton;
     if (!back) return;
@@ -253,6 +272,10 @@ export function CasinoApp() {
         haptic();
         setUpgradeGift(null);
         setTab(returnTab);
+        return;
+      }
+      if (tab === "admin" || tab === "admin-pin") {
+        leaveAdmin();
         return;
       }
       if (tab !== "home") {
@@ -281,8 +304,7 @@ export function CasinoApp() {
     const next = adminTaps + 1;
     if (next >= 3) {
       setAdminTaps(0);
-      setTab("inventory");
-      if (isAdmin || adminGranted) setAdminOpen(true);
+      openAdmin();
       return;
     }
     setAdminTaps(next);
@@ -669,18 +691,29 @@ export function CasinoApp() {
       {tab === "inventory" ? (
         <InventoryScreen
           player={player}
-          isAdmin={isAdmin}
-          adminPinGate={adminPinGate}
-          adminGranted={adminGranted}
-          adminOpen={adminOpen}
-          onAdminOpen={() => setAdminOpen(true)}
-          onAdminClose={() => {
-            setAdminOpen(false);
-          }}
-          onAdminGranted={() => setAdminGranted(true)}
-          onPlayerUpdate={(p) => setPlayer(p)}
+          showAdminEntry={isAdmin || adminPinGate}
+          onAdminOpen={openAdmin}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
+          onPlayerUpdate={(p) => setPlayer(p)}
+        />
+      ) : null}
+
+      {tab === "admin-pin" ? (
+        <AdminPinScreen
+          onBack={leaveAdmin}
+          onGranted={() => {
+            setAdminGranted(true);
+            setTab("admin");
+          }}
+        />
+      ) : null}
+
+      {tab === "admin" ? (
+        <AdminPanel
+          player={player}
+          onClose={leaveAdmin}
+          onPlayerUpdate={(p) => setPlayer(p)}
         />
       ) : null}
 
@@ -717,7 +750,8 @@ export function CasinoApp() {
             type="button"
             className={`nav-item ${
               tab === id ||
-              (id === "home" && (tab === "play" || tab === "hub" || tab === "upgrade" || tab === "wallet"))
+              (id === "home" && (tab === "play" || tab === "hub" || tab === "upgrade" || tab === "wallet")) ||
+              (id === "inventory" && (tab === "admin" || tab === "admin-pin"))
                 ? "active"
                 : ""
             }`}
@@ -1000,25 +1034,15 @@ function Placeholder({ title, text }: { title: string; text: string }) {
 
 function InventoryScreen({
   player,
-  isAdmin,
-  adminPinGate,
-  adminGranted,
-  adminOpen,
+  showAdminEntry,
   onAdminOpen,
-  onAdminClose,
-  onAdminGranted,
   onPlayerUpdate,
   onUpgrade,
   onStatus,
 }: {
   player: SessionPlayer;
-  isAdmin: boolean;
-  adminPinGate: boolean;
-  adminGranted: boolean;
-  adminOpen: boolean;
+  showAdminEntry: boolean;
   onAdminOpen: () => void;
-  onAdminClose: () => void;
-  onAdminGranted: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
@@ -1027,13 +1051,7 @@ function InventoryScreen({
   const [floors, setFloors] = useState<Record<string, number>>({});
   const [floorSource, setFloorSource] = useState<string>("");
   const [flash, setFlash] = useState("");
-  const [sheet, setSheet] = useState<null | { kind: "sell" | "withdraw" | "admin-pin"; gift?: ClaimedGift }>(
-    null,
-  );
-  const [pinInput, setPinInput] = useState("");
-  const [pinBusy, setPinBusy] = useState(false);
-  const [pinError, setPinError] = useState("");
-  const adminUnlocked = isAdmin || adminGranted;
+  const [sheet, setSheet] = useState<null | { kind: "sell" | "withdraw"; gift?: ClaimedGift }>(null);
 
   useEffect(() => {
     function withSharpArt(list: ClaimedGift[]) {
@@ -1088,54 +1106,6 @@ function InventoryScreen({
     return giftSellPrice(gift, floors);
   }
 
-  function requestAdmin() {
-    if (isAdmin || adminGranted) {
-      onAdminOpen();
-      return;
-    }
-    if (adminPinGate) {
-      setPinInput("");
-      setPinError("");
-      setSheet({ kind: "admin-pin" });
-      return;
-    }
-    flashMsg("Админ-доступ ещё не настроен");
-  }
-
-  async function submitAdminPin() {
-    if (!pinInput.trim() || pinBusy) return;
-    setPinBusy(true);
-    setPinError("");
-    try {
-      const res = await fetch("/api/admin/verify-pin", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ pin: pinInput.trim() }),
-      });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) {
-        setPinError(
-          data.error === "bad_pin"
-            ? "Неверный PIN"
-            : data.error === "locked"
-              ? "Слишком много попыток — подождите"
-              : data.error === "forbidden"
-                ? "Только из Telegram-аккаунта"
-                : "Не удалось войти",
-        );
-        return;
-      }
-      setPinInput("");
-      onAdminGranted();
-      setSheet(null);
-      onAdminOpen();
-    } catch {
-      setPinError("Сеть недоступна");
-    } finally {
-      setPinBusy(false);
-    }
-  }
-
   function confirmSell(gift: ClaimedGift) {
     const price = priceOf(gift);
     const next = removeClaimedGift(gift.id);
@@ -1180,14 +1150,10 @@ function InventoryScreen({
         </button>
       </div>
 
-      {isAdmin || adminPinGate ? (
-        <button type="button" className="btn gift-btn gift-btn-withdraw mb-3" onClick={requestAdmin}>
+      {showAdminEntry ? (
+        <button type="button" className="btn gift-btn gift-btn-withdraw mb-3" onClick={onAdminOpen}>
           Админ-панель · игроки и балансы
         </button>
-      ) : null}
-
-      {adminOpen && adminUnlocked ? (
-        <AdminPanel player={player} onClose={onAdminClose} onPlayerUpdate={onPlayerUpdate} />
       ) : null}
 
       {items.length === 0 ? (
@@ -1306,36 +1272,93 @@ function InventoryScreen({
               </>
             ) : null}
 
-            {sheet.kind === "admin-pin" ? (
-              <>
-                <h3 className="inv-sheet-title">Админ-панель</h3>
-                <p className="inv-sheet-text">Введите PIN оператора</p>
-                <input
-                  className="inv-sheet-input"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="PIN"
-                />
-                {pinError ? <p className="inv-sheet-error">{pinError}</p> : null}
-                <button
-                  type="button"
-                  className="btn btn-purple mt-3 w-full py-2.5"
-                  disabled={pinBusy || !pinInput.trim()}
-                  onClick={() => void submitAdminPin()}
-                >
-                  {pinBusy ? "Проверяем…" : "Войти"}
-                </button>
-                <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
-                  Отмена
-                </button>
-              </>
-            ) : null}
           </div>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+function ScreenBack({ onBack, label = "Назад" }: { onBack: () => void; label?: string }) {
+  return (
+    <button type="button" className="screen-back" onClick={onBack}>
+      <span aria-hidden>‹</span> {label}
+    </button>
+  );
+}
+
+function AdminPinScreen({
+  onBack,
+  onGranted,
+}: {
+  onBack: () => void;
+  onGranted: () => void;
+}) {
+  const [pinInput, setPinInput] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState("");
+
+  async function submitAdminPin() {
+    if (!pinInput.trim() || pinBusy) return;
+    setPinBusy(true);
+    setPinError("");
+    try {
+      const res = await fetch("/api/admin/verify-pin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pin: pinInput.trim() }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setPinError(
+          data.error === "bad_pin"
+            ? "Неверный PIN"
+            : data.error === "locked"
+              ? "Слишком много попыток — подождите"
+              : data.error === "forbidden"
+                ? "Только из Telegram-аккаунта"
+                : "Не удалось войти",
+        );
+        return;
+      }
+      setPinInput("");
+      onGranted();
+    } catch {
+      setPinError("Сеть недоступна");
+    } finally {
+      setPinBusy(false);
+    }
+  }
+
+  return (
+    <section className="fade-up admin-screen px-4 pb-4 pt-1">
+      <ScreenBack onBack={onBack} />
+      <h2 className="section-title">Админ-панель</h2>
+      <p className="mt-2 text-sm text-[var(--muted)]">
+        PIN — это секрет <strong>ADMIN_PIN</strong> из App Secrets. Проще: добавь свой Telegram ID в{" "}
+        <strong>ADMIN_TELEGRAM_IDS</strong> — тогда PIN не нужен.
+      </p>
+      <input
+        className="inv-sheet-input mt-5"
+        type="password"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        value={pinInput}
+        onChange={(e) => setPinInput(e.target.value)}
+        placeholder="ADMIN_PIN"
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void submitAdminPin();
+        }}
+      />
+      {pinError ? <p className="inv-sheet-error">{pinError}</p> : null}
+      <button
+        type="button"
+        className="btn btn-purple mt-4 w-full py-3"
+        disabled={pinBusy || !pinInput.trim()}
+        onClick={() => void submitAdminPin()}
+      >
+        {pinBusy ? "Проверяем…" : "Войти"}
+      </button>
     </section>
   );
 }
@@ -1557,20 +1580,13 @@ function AdminPanel({
   const onlineCount = users.filter((u) => u.online).length;
 
   return (
-    <div className="exchange-panel admin-panel mt-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="text-sm font-bold">Админ · игроки</div>
-          <div className="text-[10px] text-[var(--muted)]">
-            {loading
-              ? "Загрузка…"
-              : `${users.length} в базе · ${onlineCount} онлайн`}
-          </div>
-        </div>
-        <button type="button" className="btn btn-soft px-2 py-1 text-xs" onClick={onClose}>
-          Закрыть
-        </button>
-      </div>
+    <section className="fade-up admin-screen px-4 pb-4 pt-1">
+      <ScreenBack onBack={onClose} />
+      <h2 className="section-title">Админ · игроки</h2>
+      <p className="mb-3 text-xs text-[var(--muted)]">
+        {loading ? "Загрузка…" : `${users.length} в базе · ${onlineCount} онлайн`}
+      </p>
+      <div className="exchange-panel admin-panel">
 
       <div className="admin-user-list mt-3">
         {users.length === 0 && !loading ? (
@@ -1648,7 +1664,8 @@ function AdminPanel({
           {status}
         </p>
       ) : null}
-    </div>
+      </div>
+    </section>
   );
 }
 
