@@ -21,6 +21,7 @@ export type TelegramUpdate = {
   };
   pre_checkout_query?: {
     id: string;
+    from?: { id: number; username?: string; first_name?: string };
     currency: string;
     total_amount: number;
     invoice_payload: string;

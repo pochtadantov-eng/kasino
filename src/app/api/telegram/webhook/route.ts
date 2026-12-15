@@ -20,7 +20,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
-  // Keep menu button / webhook registration fresh after secret changes.
   void ensureTelegramBotWired(false);
 
   const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
@@ -28,23 +27,37 @@ export async function POST(request: Request) {
 
   if (update.pre_checkout_query) {
     const query = update.pre_checkout_query;
+    const payerId = query.from?.id;
     const invoices = await sql<{
       id: string;
       amount: number;
       status: string;
-    }>("select id, amount, status from star_invoices where id = $1", [query.invoice_payload]);
+      telegram_user_id: string | number | null;
+    }>(
+      "select id, amount, status, telegram_user_id from star_invoices where id = $1",
+      [query.invoice_payload],
+    );
     const invoice = invoices[0];
     const amountOk = invoice && Number(invoice.amount) === Number(query.total_amount);
+    const payerOk =
+      payerId != null &&
+      invoice?.telegram_user_id != null &&
+      Number(invoice.telegram_user_id) === Number(payerId);
     const ok =
       Boolean(invoice) &&
       invoice.status === "pending" &&
       query.currency === "XTR" &&
-      amountOk;
+      amountOk &&
+      payerOk;
 
     await telegramApi("answerPreCheckoutQuery", {
       pre_checkout_query_id: query.id,
       ok,
-      error_message: ok ? undefined : "Счёт недействителен или уже оплачен",
+      error_message: ok
+        ? undefined
+        : payerOk
+          ? "Счёт недействителен или уже оплачен"
+          : "Оплатить может только владелец счёта",
     });
     return Response.json({ ok: true });
   }
@@ -52,10 +65,12 @@ export async function POST(request: Request) {
   const payment = update.message?.successful_payment;
   if (payment?.currency === "XTR") {
     const chargeId = payment.telegram_payment_charge_id;
-    if (!chargeId || !payment.invoice_payload) {
+    const payerId = update.message?.from?.id;
+    if (!chargeId || !payment.invoice_payload || payerId == null) {
       return Response.json({ ok: true });
     }
 
+    // Claim only if the paying Telegram user owns this invoice.
     const claimed = await sql<{
       id: string;
       player_id: string;
@@ -66,13 +81,15 @@ export async function POST(request: Request) {
        where id = $1
          and status = 'pending'
          and amount = $3
+         and telegram_user_id = $4
        returning id, player_id, amount`,
-      [payment.invoice_payload, chargeId, payment.total_amount],
+      [payment.invoice_payload, chargeId, payment.total_amount, payerId],
     );
     const invoice = claimed[0];
     if (invoice) {
       await creditBalance(invoice.player_id, "stars", Number(invoice.amount), "stars_payment", {
         chargeId,
+        payerId,
       });
     }
     return Response.json({ ok: true });
