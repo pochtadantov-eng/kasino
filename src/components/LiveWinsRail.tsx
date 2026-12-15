@@ -5,8 +5,8 @@ import { createReadyLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGi
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 const MAX_ITEMS = 16;
-/** Tile width + gap — must match CSS (.live-win width 72 + gap 10) */
-const STEP_PX = 82;
+/** Tile width + gap — must match CSS (.live-win width 78 + gap 10) */
+const STEP_PX = 88;
 
 export function LiveWinsRail({
   inTelegram,
@@ -114,8 +114,8 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             src={src}
             alt=""
             className="live-win-img"
-            width={64}
-            height={64}
+            width={72}
+            height={72}
             loading="eager"
             decoding="async"
             onError={() => {
