@@ -1,0 +1,167 @@
+import { telegramApi } from "./telegram";
+
+export type TelegramUpdate = {
+  update_id?: number;
+  message?: {
+    message_id?: number;
+    chat: { id: number; type?: string };
+    from?: { id: number; first_name?: string; username?: string };
+    text?: string;
+    successful_payment?: {
+      currency: string;
+      total_amount: number;
+      invoice_payload: string;
+      telegram_payment_charge_id: string;
+    };
+  };
+  callback_query?: {
+    id: string;
+    data?: string;
+    message?: { chat: { id: number } };
+  };
+  pre_checkout_query?: {
+    id: string;
+    currency: string;
+    total_amount: number;
+    invoice_payload: string;
+  };
+};
+
+export function appPublicUrl(): string {
+  return (
+    process.env.APP_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    ""
+  );
+}
+
+export function miniAppKeyboard() {
+  const url = appPublicUrl();
+  if (!url) return undefined;
+  return {
+    inline_keyboard: [
+      [{ text: "🎰 Открыть Kasino", web_app: { url } }],
+      [
+        { text: "Баланс", callback_data: "balance_help" },
+        { text: "Помощь", callback_data: "help" },
+      ],
+    ],
+  };
+}
+
+export function welcomeText(name?: string) {
+  const who = name ? `, ${name}` : "";
+  return (
+    `Добро пожаловать в *Kasino*${who}!\n\n` +
+    `Казино на *Telegram Stars* и *TON* прямо в мини-приложении.\n\n` +
+    `• Слоты\n• Рулетка\n• Кости\n\n` +
+    `Нажмите кнопку ниже — откроется Mini App.`
+  );
+}
+
+export async function sendWelcome(chatId: number, firstName?: string) {
+  const keyboard = miniAppKeyboard();
+  return telegramApi("sendMessage", {
+    chat_id: chatId,
+    text: welcomeText(firstName),
+    parse_mode: "Markdown",
+    reply_markup: keyboard,
+  });
+}
+
+export async function sendHelp(chatId: number) {
+  const url = appPublicUrl();
+  return telegramApi("sendMessage", {
+    chat_id: chatId,
+    text:
+      "*Команды Kasino*\n\n" +
+      "/start — открыть казино\n" +
+      "/play — кнопка Mini App\n" +
+      "/help — эта справка\n\n" +
+      (url
+        ? `Mini App: ${url}`
+        : "_APP\\_URL ещё не задан — кнопка Web App появится после настройки._"),
+    parse_mode: "Markdown",
+    reply_markup: miniAppKeyboard(),
+  });
+}
+
+/** Configure Bot API side: commands + persistent Menu Button → Mini App. */
+export async function configureTelegramBot(webhookBaseUrl?: string) {
+  const url = appPublicUrl();
+  const results: Record<string, unknown> = {};
+
+  results.setMyCommands = await telegramApi("setMyCommands", {
+    commands: [
+      { command: "start", description: "Открыть Kasino" },
+      { command: "play", description: "Кнопка мини-приложения" },
+      { command: "help", description: "Справка" },
+    ],
+  });
+
+  if (url) {
+    results.setChatMenuButton = await telegramApi("setChatMenuButton", {
+      menu_button: {
+        type: "web_app",
+        text: "Kasino",
+        web_app: { url },
+      },
+    });
+  } else {
+    results.setChatMenuButton = { ok: false, description: "APP_URL is not set" };
+  }
+
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  const base = (webhookBaseUrl || url).replace(/\/$/, "");
+  if (base && secret) {
+    results.setWebhook = await telegramApi("setWebhook", {
+      url: `${base}/api/telegram/webhook`,
+      secret_token: secret,
+      allowed_updates: [
+        "message",
+        "callback_query",
+        "pre_checkout_query",
+      ],
+      drop_pending_updates: true,
+    });
+  } else {
+    results.setWebhook = {
+      ok: false,
+      description: "Need APP_URL (or webhook base) and TELEGRAM_WEBHOOK_SECRET",
+    };
+  }
+
+  results.getMe = await telegramApi<{ username?: string; id: number }>("getMe", {});
+  return results;
+}
+
+export async function handleBotMessage(update: TelegramUpdate): Promise<void> {
+  if (update.callback_query) {
+    const chatId = update.callback_query.message?.chat.id;
+    const data = update.callback_query.data;
+    await telegramApi("answerCallbackQuery", {
+      callback_query_id: update.callback_query.id,
+    });
+    if (!chatId) return;
+    if (data === "help" || data === "balance_help") {
+      await sendHelp(chatId);
+    }
+    return;
+  }
+
+  const message = update.message;
+  if (!message?.chat?.id || message.successful_payment) return;
+
+  const text = message.text?.trim() || "";
+  const chatId = message.chat.id;
+  const firstName = message.from?.first_name;
+
+  if (text === "/start" || text.startsWith("/start ") || text === "/play") {
+    await sendWelcome(chatId, firstName);
+    return;
+  }
+
+  if (text === "/help" || text.startsWith("/help ")) {
+    await sendHelp(chatId);
+  }
+}
