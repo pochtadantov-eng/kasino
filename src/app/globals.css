@@ -178,7 +178,9 @@ body {
   padding: 0;
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 0;
+  outline: none;
+  box-shadow: none;
   color: #fff;
   text-align: center;
   background: #16161a;
@@ -187,7 +189,6 @@ body {
 
 .live-win-gift {
   background: #121216;
-  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .live-win-media {
@@ -306,7 +307,8 @@ body {
   border-radius: 22px;
   min-height: 128px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 0;
+  box-shadow: none;
   text-align: left;
   color: white;
   padding: 16px;
@@ -380,77 +382,42 @@ body {
 }
 
 /* —— Animated РАКЕТКА plate —— */
-.rocket-plate {
-  min-height: 200px;
-  padding-right: 72px;
-  padding-bottom: 68px;
+.preview-card.rocket-plate {
+  border: 0;
+  min-height: 196px;
+  padding: 16px 16px 14px;
+  overflow: hidden;
+  isolation: isolate;
 }
 
-.rocket-plate.has-gift {
-  padding-bottom: 82px;
-}
-
-.rocket-mult {
-  position: absolute;
-  left: 16px;
-  bottom: 72px;
-  font-family: var(--font-display), sans-serif;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
-  transition: color 0.2s ease, transform 0.15s ease;
-  z-index: 2;
-}
-
-.rocket-plate.has-gift .rocket-mult {
-  bottom: 86px;
-}
-
-.rocket-mult.is-live {
-  color: #fff59d;
-  animation: rocket-mult-pulse 0.55s ease-in-out infinite;
-}
-
-.rocket-mult.is-crash {
-  color: #ff8a80;
-  transform: scale(1.08);
+.rocket-plate .rocket-copy {
+  position: relative;
+  z-index: 4;
 }
 
 .rocket-stage {
   position: absolute;
-  right: 18px;
-  top: 14px;
-  bottom: 14px;
-  width: 56px;
+  inset: 0;
   pointer-events: none;
   z-index: 1;
+  overflow: hidden;
 }
 
-.rocket-rail {
+.rocket-trail {
   position: absolute;
-  left: 50%;
-  top: 4px;
-  bottom: 4px;
-  width: 2px;
-  transform: translateX(-50%);
-  background: repeating-linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.55) 0 6px,
-    transparent 6px 12px
-  );
-  border-radius: 2px;
-  opacity: 0.7;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.95;
 }
 
 .rocket-ship {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
   display: grid;
   place-items: center;
-  transition: bottom 0.05s linear;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  will-change: left, bottom, transform;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+  z-index: 2;
 }
 
 .rocket-ship.is-boom {
@@ -464,10 +431,10 @@ body {
 
 .rocket-flame {
   position: absolute;
-  bottom: -6px;
+  bottom: -8px;
   left: 50%;
   width: 10px;
-  height: 14px;
+  height: 16px;
   transform: translateX(-50%);
   border-radius: 50% 50% 40% 40%;
   background: radial-gradient(circle at 50% 20%, #fff59d, #ff6d00 70%);
@@ -476,10 +443,10 @@ body {
 
 .rocket-boom {
   position: absolute;
-  left: 50%;
   width: 0;
   height: 0;
   transform: translate(-50%, 50%);
+  z-index: 2;
 }
 
 .rocket-spark {
@@ -493,7 +460,6 @@ body {
   box-shadow: 0 0 8px #ff9100;
   animation: rocket-spark 0.55s ease-out forwards;
   --a: calc(var(--i) * 40deg);
-  transform: rotate(var(--a)) translateY(0);
 }
 
 .rocket-spark:nth-child(odd) {
@@ -502,75 +468,57 @@ body {
   height: 5px;
 }
 
-.rocket-gift {
+/* Mini gift plate — changes with multiplier, no claim button */
+.rocket-prize {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
+  right: 14px;
+  bottom: 12px;
   z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 6px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(8px);
-  animation: rocket-gift-in 0.35s ease-out;
-}
-
-.rocket-gift-img {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  object-fit: contain;
-  background: #0c0c10;
-  flex: 0 0 44px;
-}
-
-.rocket-gift-meta {
+  width: 72px;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  gap: 2px;
-}
-
-.rocket-gift-name {
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
-
-.rocket-gift-mult {
-  font-size: 10px;
-  opacity: 0.85;
-  color: #fff59d;
-}
-
-.rocket-claim {
-  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 6px 5px;
+  border-radius: 14px;
+  background: rgba(8, 20, 40, 0.55);
   border: 0;
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 11px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+  animation: rocket-gift-in 0.3s ease-out;
+}
+
+.rocket-prize-img {
+  width: 52px;
+  height: 52px;
+  border-radius: 11px;
+  object-fit: cover;
+  display: block;
+  background: transparent;
+}
+
+.rocket-prize-mult {
+  font-family: var(--font-display), sans-serif;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.02em;
-  color: #0a0a0c;
-  background: linear-gradient(180deg, #ffe082, #ffb300);
-  cursor: pointer;
+  color: #ffe082;
+  line-height: 1;
 }
 
-.rocket-claim.is-done {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
-  cursor: default;
+.rocket-prize-mult.is-live {
+  animation: rocket-mult-pulse 0.55s ease-in-out infinite;
 }
 
-.rocket-claim:disabled {
-  opacity: 0.9;
+.rocket-prize-name {
+  font-size: 9px;
+  font-weight: 650;
+  opacity: 0.88;
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
 }
 
 @keyframes rocket-mult-pulse {

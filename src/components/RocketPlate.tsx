@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GIFT_COLLECTIONS, giftImageUrl, giftThumbUrl } from "@/lib/telegramGifts";
-import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
+import {
+  GIFT_COLLECTIONS,
+  giftImageUrl,
+  giftThumbUrl,
+  type GiftCollection,
+  type GiftTier,
+} from "@/lib/telegramGifts";
 
 type Phase = "fly" | "boom" | "gift";
 
@@ -13,12 +18,14 @@ type OfferGift = {
   nftId: number;
   imageUrl: string;
   thumbUrl: string;
+  tier: GiftTier;
 };
 
-function pickGift(): OfferGift {
-  const common = GIFT_COLLECTIONS.filter((c) => c.tier === "common");
-  const pool = common.length ? common : GIFT_COLLECTIONS;
-  const collection = pool[Math.floor(Math.random() * pool.length)]!;
+function pickGift(tier: GiftTier): OfferGift {
+  const pool = GIFT_COLLECTIONS.filter((c) => c.tier === tier);
+  const collection = (pool.length ? pool : GIFT_COLLECTIONS)[
+    Math.floor(Math.random() * (pool.length ? pool.length : GIFT_COLLECTIONS.length))
+  ] as GiftCollection;
   const model = collection.models[Math.floor(Math.random() * collection.models.length)]!;
   const nftId = 1 + Math.floor(Math.random() * collection.maxId);
   return {
@@ -28,32 +35,33 @@ function pickGift(): OfferGift {
     nftId,
     imageUrl: giftImageUrl(collection.slug, nftId),
     thumbUrl: giftThumbUrl(collection.slug),
+    tier,
   };
+}
+
+function tierForMult(m: number): GiftTier {
+  if (m >= 3.2) return "rare";
+  if (m >= 1.85) return "mid";
+  return "common";
 }
 
 function formatMult(n: number) {
   return `x${n.toFixed(2)}`;
 }
 
-export function RocketPlate({
-  onOpenGame,
-  onClaimed,
-}: {
-  onOpenGame: () => void;
-  onClaimed?: (gift: ClaimedGift) => void;
-}) {
+export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
   const [phase, setPhase] = useState<Phase>("fly");
   const [progress, setProgress] = useState(0);
   const [mult, setMult] = useState(1);
-  const [gift, setGift] = useState<OfferGift | null>(null);
-  const [giftSrc, setGiftSrc] = useState("");
-  const [claimed, setClaimed] = useState(false);
+  const [gift, setGift] = useState<OfferGift>(() => pickGift("common"));
+  const [giftSrc, setGiftSrc] = useState(() => giftImageUrl("homemadecake", 1));
   const [boomKey, setBoomKey] = useState(0);
 
   const rafRef = useRef(0);
   const timersRef = useRef<number[]>([]);
   const crashAtRef = useRef(0.5);
-  const multRef = useRef(1);
+  const tierRef = useRef<GiftTier>("common");
+  const giftRef = useRef<OfferGift | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -64,53 +72,64 @@ export function RocketPlate({
       cancelAnimationFrame(rafRef.current);
     }
 
+    function showGift(offer: OfferGift) {
+      giftRef.current = offer;
+      setGift(offer);
+      setGiftSrc(offer.imageUrl);
+      const pre = new Image();
+      pre.onload = () => {
+        if (alive && giftRef.current?.imageUrl === offer.imageUrl) setGiftSrc(offer.imageUrl);
+      };
+      pre.onerror = () => {
+        if (alive) setGiftSrc(offer.thumbUrl);
+      };
+      pre.src = offer.imageUrl;
+    }
+
     function startFlight() {
       if (!alive) return;
       clearTimers();
-      crashAtRef.current = 0.34 + Math.random() * 0.54;
+      crashAtRef.current = 0.38 + Math.random() * 0.48;
+      tierRef.current = "common";
       setPhase("fly");
       setProgress(0);
       setMult(1);
-      multRef.current = 1;
-      setClaimed(false);
-      setGift(null);
-      setGiftSrc("");
+      showGift(pickGift("common"));
       const started = performance.now();
 
       const tick = (now: number) => {
         if (!alive) return;
         const elapsed = (now - started) / 1000;
-        const p = Math.min(1, elapsed / 3.2);
-        const eased = p * p * (3 - 2 * p);
-        const m = 1 + Math.pow(eased, 1.3) * 5.2;
+        const p = Math.min(1, elapsed / 3.6);
+        // Smooth ease-in-out rise
+        const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const m = 1 + Math.pow(eased, 1.15) * 4.6;
         setProgress(eased);
         setMult(m);
-        multRef.current = m;
 
-        if (eased >= crashAtRef.current || elapsed > 4) {
+        const nextTier = tierForMult(m);
+        if (nextTier !== tierRef.current) {
+          tierRef.current = nextTier;
+          showGift(pickGift(nextTier));
+        }
+
+        if (eased >= crashAtRef.current || elapsed > 4.4) {
           setPhase("boom");
           setBoomKey((k) => k + 1);
-          const offer = pickGift();
-          setGift(offer);
-          setGiftSrc(offer.thumbUrl || offer.imageUrl);
-          // Prefetch NFT art so the claim panel isn't a black square
-          const pre = new Image();
-          pre.onload = () => {
-            if (alive) setGiftSrc(offer.imageUrl);
-          };
-          pre.src = offer.imageUrl;
+          // Final gift for crash mult
+          showGift(pickGift(tierForMult(m)));
 
           timersRef.current.push(
             window.setTimeout(() => {
               if (!alive) return;
               setPhase("gift");
-            }, 480),
+            }, 420),
           );
           timersRef.current.push(
             window.setTimeout(() => {
               if (!alive) return;
               startFlight();
-            }, 5600),
+            }, 4200),
           );
           return;
         }
@@ -127,32 +146,16 @@ export function RocketPlate({
     };
   }, []);
 
-  function claim(e: React.MouseEvent) {
-    e.stopPropagation();
-    e.preventDefault();
-    if (!gift || claimed) return;
-    const entry: ClaimedGift = {
-      id: `cg-${Date.now()}-${gift.nftId}`,
-      slug: gift.slug,
-      name: gift.name,
-      model: gift.model,
-      nftId: gift.nftId,
-      imageUrl: giftSrc || gift.thumbUrl,
-      multiplier: Number(multRef.current.toFixed(2)),
-      claimedAt: Date.now(),
-    };
-    saveClaimedGift(entry);
-    setClaimed(true);
-    onClaimed?.(entry);
-  }
-
-  const rocketBottom = `${8 + progress * 72}%`;
+  // Diagonal: upright at bottom-left → tilted rising to top-right
+  const leftPct = 6 + progress * 68;
+  const bottomPct = 8 + progress * 62;
+  const tiltDeg = progress * 48;
 
   return (
     <div
-      className={`preview-card rocket-plate${phase === "gift" ? " has-gift" : ""}`}
+      className={`preview-card rocket-plate${phase !== "fly" ? " has-gift" : ""}`}
       style={{
-        background: "linear-gradient(125deg, #4fc3f7 0%, #1e88e5 42%, #0d47a1 100%)",
+        background: "linear-gradient(135deg, #5ec8f7 0%, #1e88e5 48%, #0b3d91 100%)",
       }}
       role="button"
       tabIndex={0}
@@ -164,34 +167,43 @@ export function RocketPlate({
         }
       }}
     >
-      <span className="badge badge-hot">ХИТ</span>
-      <div className="preview-title">РАКЕТКА</div>
-      <div className="preview-sub">
-        {phase === "fly"
-          ? "Летит · множитель растёт"
-          : phase === "boom"
-            ? "Взрыв!"
-            : claimed
-              ? "Подарок в инвентаре"
-              : "Забери NFT-подарок"}
-      </div>
-
-      <div className={`rocket-mult ${phase === "fly" ? "is-live" : phase === "boom" ? "is-crash" : ""}`}>
-        {formatMult(mult)}
+      <span className="badge badge-hot rocket-copy">ХИТ</span>
+      <div className="preview-title rocket-copy">РАКЕТКА</div>
+      <div className="preview-sub rocket-copy">
+        {phase === "fly" ? "Crash · приз растёт с иксом" : phase === "boom" ? "Взрыв!" : "Приз за этот заезд"}
       </div>
 
       <div className="rocket-stage" aria-hidden>
-        <div className="rocket-rail" />
+        <svg className="rocket-trail" viewBox="0 0 100 100" preserveAspectRatio="none">
+          {/* Matches left/bottom % path: (6,92) → (74,30) */}
+          <path
+            d="M6 92 C 28 78, 50 54, 74 30"
+            fill="none"
+            stroke="rgba(255,255,255,0.32)"
+            strokeWidth="1.5"
+            strokeDasharray="3.5 4.5"
+            strokeLinecap="round"
+          />
+        </svg>
+
         <div
           className={`rocket-ship ${phase === "boom" ? "is-boom" : ""} ${phase === "gift" ? "is-gone" : ""}`}
-          style={{ bottom: rocketBottom }}
+          style={{
+            left: `${leftPct}%`,
+            bottom: `${bottomPct}%`,
+            transform: `translate(-50%, 50%) rotate(${tiltDeg}deg)`,
+          }}
         >
           <RocketSvg />
           {phase === "fly" ? <span className="rocket-flame" /> : null}
         </div>
 
         {phase !== "fly" ? (
-          <div key={boomKey} className="rocket-boom" style={{ bottom: rocketBottom }}>
+          <div
+            key={boomKey}
+            className="rocket-boom"
+            style={{ left: `${leftPct}%`, bottom: `${bottomPct}%` }}
+          >
             {Array.from({ length: 9 }).map((_, i) => (
               <span key={i} className="rocket-spark" style={{ ["--i" as string]: String(i) }} />
             ))}
@@ -199,48 +211,30 @@ export function RocketPlate({
         ) : null}
       </div>
 
-      {phase === "gift" && gift ? (
-        <div
-          className="rocket-gift"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-          role="presentation"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={giftSrc}
-            alt=""
-            className="rocket-gift-img"
-            width={44}
-            height={44}
-            onError={() => {
-              if (gift.imageUrl && giftSrc !== gift.imageUrl) setGiftSrc(gift.imageUrl);
-              else if (gift.thumbUrl && giftSrc !== gift.thumbUrl) setGiftSrc(gift.thumbUrl);
-            }}
-          />
-          <div className="rocket-gift-meta">
-            <span className="rocket-gift-name">
-              {gift.model} #{gift.nftId}
-            </span>
-            <span className="rocket-gift-mult">{formatMult(mult)}</span>
-          </div>
-          <button
-            type="button"
-            className={`rocket-claim ${claimed ? "is-done" : ""}`}
-            disabled={claimed}
-            onClick={claim}
-          >
-            {claimed ? "Забрано" : "Забрать"}
-          </button>
-        </div>
-      ) : null}
+      <div className="rocket-prize" aria-live="polite">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={giftSrc}
+          alt=""
+          className="rocket-prize-img"
+          width={52}
+          height={52}
+          onError={() => {
+            if (gift.thumbUrl && giftSrc !== gift.thumbUrl) setGiftSrc(gift.thumbUrl);
+          }}
+        />
+        <span className={`rocket-prize-mult ${phase === "fly" ? "is-live" : ""}`}>{formatMult(mult)}</span>
+        <span className="rocket-prize-name">
+          {gift.model} #{gift.nftId}
+        </span>
+      </div>
     </div>
   );
 }
 
 function RocketSvg() {
   return (
-    <svg className="rocket-svg" viewBox="0 0 32 48" width="22" height="34" aria-hidden>
+    <svg className="rocket-svg" viewBox="0 0 32 48" width="24" height="36" aria-hidden>
       <path
         d="M16 2c4 8 7 16 7 26 0 4-1.5 7-3.5 9h-7C10.5 35 9 32 9 28 9 18 12 10 16 2z"
         fill="#fff"
