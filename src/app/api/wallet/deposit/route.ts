@@ -2,12 +2,24 @@ import { requirePlayer } from "@/lib/auth";
 import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { parseCurrency } from "@/lib/games";
+import { rateLimit } from "@/lib/rate-limit";
 import { starsPaymentsEnabled, telegramApi } from "@/lib/telegram";
 import { randomUUID } from "node:crypto";
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
+
+  const limited = rateLimit(`deposit:${auth.player.id}`, 20, 60 * 1000);
+  if (!limited.ok) {
+    return Response.json(
+      { error: "rate_limited", retryAfterSec: limited.retryAfterSec },
+      {
+        status: 429,
+        headers: { "retry-after": String(limited.retryAfterSec) },
+      },
+    );
+  }
 
   const body = (await request.json().catch(() => null)) as {
     currency?: string;
@@ -34,10 +46,15 @@ export async function POST(request: Request) {
       if (body?.mode !== "stars_invoice") {
         return Response.json({ error: "stars_invoice_required" }, { status: 400 });
       }
+      if (!auth.player.telegramId) {
+        return Response.json({ error: "telegram_account_required" }, { status: 403 });
+      }
+
       const invoiceId = randomUUID();
       await sql(
-        `insert into star_invoices (id, player_id, amount, status) values ($1, $2, $3, 'pending')`,
-        [invoiceId, auth.player.id, amount],
+        `insert into star_invoices (id, player_id, amount, status, telegram_user_id)
+         values ($1, $2, $3, 'pending', $4)`,
+        [invoiceId, auth.player.id, amount, auth.player.telegramId],
       );
       const link = await telegramApi<string>("createInvoiceLink", {
         title: "Пополнение Kasino",
@@ -61,8 +78,6 @@ export async function POST(request: Request) {
     });
   }
 
-  // TON: demo credits only while live Telegram billing is off.
-  // When the bot token is set, do not grant free TON (no settlement yet).
   if (liveBilling) {
     return Response.json({ error: "ton_deposit_unavailable" }, { status: 400 });
   }
