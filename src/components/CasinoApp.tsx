@@ -876,8 +876,7 @@ function ExchangePanel({
   const [mode, setMode] = useState<"ton" | "stars">("ton");
   const [tonInput, setTonInput] = useState("40");
   const [starsInput, setStarsInput] = useState("");
-  const [pin, setPin] = useState("");
-  const [pinRequired, setPinRequired] = useState(false);
+  const [canSetBalance, setCanSetBalance] = useState(false);
   const [rate, setRate] = useState<RateInfo | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -887,10 +886,10 @@ function ExchangePanel({
     void (async () => {
       try {
         const res = await fetch("/api/rates");
-        const data = (await res.json()) as { rate?: RateInfo; pinRequired?: boolean };
+        const data = (await res.json()) as { rate?: RateInfo; canSetBalance?: boolean };
         if (!alive) return;
         if (data.rate) setRate(data.rate);
-        setPinRequired(Boolean(data.pinRequired));
+        setCanSetBalance(Boolean(data.canSetBalance));
       } catch {
         if (alive) setStatus("Не удалось загрузить курс");
       }
@@ -945,19 +944,14 @@ function ExchangePanel({
       const res = await fetch("/api/wallet/set-balance", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          stars,
-          pin: pinRequired ? pin : undefined,
-        }),
+        body: JSON.stringify({ stars }),
       });
       const data = (await res.json()) as { player?: SessionPlayer; error?: string };
       if (!res.ok || !data.player) {
         setStatus(
-          data.error === "bad_pin"
-            ? "Неверный PIN"
-            : data.error === "admin_pin_required"
-              ? "Нужен ADMIN_PIN в секретах"
-              : data.error || "Ошибка",
+          data.error === "forbidden"
+            ? "Доступно только админ-аккаунту"
+            : data.error || "Ошибка",
         );
         return;
       }
@@ -1014,23 +1008,10 @@ function ExchangePanel({
         {rate ? ` · TON $${rate.tonUsd.toFixed(3)} · ★ ≈ $${rate.starsUsd.toFixed(3)}` : ""}
       </p>
 
-      {pinRequired ? (
-        <label className="exchange-field mt-2">
-          <span>ADMIN PIN</span>
-          <input
-            type="password"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="••••"
-            autoComplete="off"
-          />
-        </label>
-      ) : null}
-
       <button
         type="button"
         className="btn btn-purple mt-3 w-full py-2.5 text-sm"
-        disabled={busy}
+        disabled={busy || !canSetBalance}
         onClick={() => void apply()}
       >
         {busy ? "Сохраняем…" : "Поставить Stars на баланс"}
@@ -1041,7 +1022,9 @@ function ExchangePanel({
         </p>
       ) : (
         <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
-          Курс ориентир: CoinGecko TON + референс Stars (Fragment-like)
+          {canSetBalance
+            ? "Курс ориентир: CoinGecko TON + референс Stars (Fragment-like)"
+            : "Курс можно смотреть; смена баланса — только с админ-аккаунта Telegram"}
         </p>
       )}
     </div>

@@ -1,7 +1,10 @@
+import { isAdminTelegramId } from "@/lib/admin";
+import { requirePlayer } from "@/lib/auth";
 import { getStarsTonRate } from "@/lib/rates";
 
 export async function GET() {
   const rate = await getStarsTonRate();
-  const pinRequired = Boolean(process.env.ADMIN_PIN?.trim());
-  return Response.json({ rate, pinRequired });
+  const auth = await requirePlayer();
+  const canSetBalance = auth.ok && isAdminTelegramId(auth.player.telegramId);
+  return Response.json({ rate, canSetBalance });
 }

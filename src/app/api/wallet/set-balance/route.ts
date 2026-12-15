@@ -1,16 +1,15 @@
+import { isAdminTelegramId } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { setBalances, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
 
-function pinOk(pin: unknown): boolean {
-  const expected = process.env.ADMIN_PIN?.trim();
-  if (!expected) return false;
-  return typeof pin === "string" && pin === expected;
-}
-
 export async function POST(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
+
+  if (!isAdminTelegramId(auth.player.telegramId)) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  }
 
   const limited = rateLimit(`set-balance:${auth.player.id}`, 12, 60 * 1000);
   if (!limited.ok) {
@@ -23,18 +22,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     stars?: number;
     ton?: number;
-    pin?: string;
   } | null;
-
-  const expectedPin = process.env.ADMIN_PIN?.trim();
-  if (expectedPin) {
-    if (!pinOk(body?.pin)) {
-      return Response.json({ error: "bad_pin" }, { status: 403 });
-    }
-  } else if (!auth.demo) {
-    // Without ADMIN_PIN, only demo sessions can set balances
-    return Response.json({ error: "admin_pin_required" }, { status: 403 });
-  }
 
   const stars =
     body?.stars != null && Number.isFinite(Number(body.stars)) ? Number(body.stars) : undefined;
@@ -58,7 +46,7 @@ export async function POST(request: Request) {
         stars: stars != null ? Math.round(stars) : undefined,
         ton: ton != null ? Number(ton.toFixed(6)) : undefined,
       },
-      { via: "inventory_exchange" },
+      { via: "inventory_exchange", adminTelegramId: auth.player.telegramId },
     );
     return Response.json({ player: toSessionPlayer(player, auth.demo) });
   } catch (error) {
