@@ -5,8 +5,8 @@ import { createReadyLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGi
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 const MAX_ITEMS = 16;
-/** Tile width + gap — must match CSS (.live-win width 76 + gap 10) */
-const STEP_PX = 86;
+/** Tile width + gap — must match CSS (.live-win width 72 + gap 10) */
+const STEP_PX = 82;
 
 export function LiveWinsRail({
   inTelegram,
@@ -95,21 +95,32 @@ function LiveWinTile({ win }: { win: LiveWin }) {
     setSrc(win.imageUrl ?? "");
   }, [win.imageUrl, win.id]);
 
+  const isGift = win.kind === "gift";
+  // Gifts: neutral chrome so Fragment backdrop shows; stars/ton keep accent fills
+  const style =
+    isGift
+      ? undefined
+      : win.kind === "stars"
+        ? { background: "linear-gradient(160deg,#1a237e 0%,#0d47a1 55%,#1565c0 100%)" }
+        : { background: win.bg };
+
   return (
     <div
-      className={`live-win ${win.tone === "black" ? "live-win-black" : ""} live-win-${win.kind}`}
-      style={{ background: win.bg }}
+      className={`live-win live-win-${win.kind}${isGift ? " live-win-gift" : ""}`}
+      style={style}
       title={`${win.player}: ${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
       {win.nft ? <span className="live-nft">NFT</span> : null}
 
       <div className="live-win-media">
-        {win.kind === "gift" && src ? (
+        {isGift && src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
             alt=""
             className="live-win-img"
+            width={64}
+            height={64}
             loading="eager"
             decoding="async"
             onError={() => {
@@ -117,18 +128,24 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             }}
           />
         ) : win.kind === "ton" ? (
-          <TonIcon size={34} />
+          <span className="live-win-icon-wrap">
+            <TonIcon size={36} />
+          </span>
         ) : (
-          <StarIcon size={32} />
+          <span className="live-win-icon-wrap live-win-icon-star">
+            <StarIcon size={30} variant="onLight" />
+          </span>
         )}
       </div>
 
-      <span className="live-win-title">{win.title}</span>
-      {win.nft && win.nftId != null ? (
-        <span className="live-win-id">#{win.nftId}</span>
-      ) : (
-        <span className="live-win-player">{win.player}</span>
-      )}
+      <div className="live-win-meta">
+        <span className="live-win-title">{win.title}</span>
+        {win.nft && win.nftId != null ? (
+          <span className="live-win-id">#{win.nftId}</span>
+        ) : (
+          <span className="live-win-player">{win.player}</span>
+        )}
+      </div>
     </div>
   );
 }
