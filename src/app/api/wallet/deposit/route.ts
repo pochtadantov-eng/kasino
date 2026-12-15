@@ -23,13 +23,14 @@ export async function POST(request: Request) {
     return Response.json({ error: "bad_amount" }, { status: 400 });
   }
 
+  const liveBilling = starsPaymentsEnabled();
+
   if (currency === "stars") {
     if (amount < 1 || amount > 1000 || !Number.isInteger(amount)) {
       return Response.json({ error: "bad_amount" }, { status: 400 });
     }
 
-    if (starsPaymentsEnabled()) {
-      // Real Stars billing is on: never grant free demo credits.
+    if (liveBilling) {
       if (body?.mode !== "stars_invoice") {
         return Response.json({ error: "stars_invoice_required" }, { status: 400 });
       }
@@ -51,7 +52,6 @@ export async function POST(request: Request) {
       return Response.json({ invoiceLink: link.result, invoiceId });
     }
 
-    // Demo top-up only when real Stars payments are not configured.
     const player = await creditBalance(auth.player.id, "stars", amount, "demo_deposit", {
       sample: true,
     });
@@ -61,7 +61,12 @@ export async function POST(request: Request) {
     });
   }
 
-  // TON: demo credit until TON Connect settlement is wired.
+  // TON: demo credits only while live Telegram billing is off.
+  // When the bot token is set, do not grant free TON (no settlement yet).
+  if (liveBilling) {
+    return Response.json({ error: "ton_deposit_unavailable" }, { status: 400 });
+  }
+
   if (amount < 0.01 || amount > 100) {
     return Response.json({ error: "bad_amount" }, { status: 400 });
   }
