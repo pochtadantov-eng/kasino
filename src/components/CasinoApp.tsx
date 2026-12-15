@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
+import { LiveWinsRail } from "@/components/LiveWinsRail";
 
 type GameId = "slots" | "roulette" | "dice";
-type TabId = "home" | "play" | "wallet" | "rating" | "invite";
+type TabId = "home" | "play" | "wallet" | "rating" | "inventory" | "giveaways";
 type Payments = {
   stars: boolean;
   ton: boolean;
@@ -35,16 +36,6 @@ declare global {
 
 const STAKE_STARS = [1, 5, 10, 25, 50];
 const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
-
-const LIVE_TILES = [
-  { emoji: "🚀", bg: "linear-gradient(145deg,#4fc3f7,#1a6cff)" },
-  { emoji: "⭐", bg: "linear-gradient(145deg,#ffd54f,#ff8a00)" },
-  { emoji: "🎰", bg: "linear-gradient(145deg,#b388ff,#7c5cff)" },
-  { emoji: "🎲", bg: "linear-gradient(145deg,#69f0ae,#00c853)" },
-  { emoji: "💎", bg: "linear-gradient(145deg,#80d8ff,#2979ff)" },
-  { emoji: "🔥", bg: "linear-gradient(145deg,#ff8a80,#ff1744)" },
-  { emoji: "🌙", bg: "linear-gradient(145deg,#ce93d8,#7b1fa2)" },
-];
 
 export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
@@ -520,21 +511,28 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "invite" ? (
+      {tab === "inventory" ? (
         <Placeholder
-          title="Пригласить"
-          text="Реферальная программа скоро. Пока зовите друзей в бота вручную."
+          title="Инвентарь"
+          text="Здесь появятся ваши предметы и награды."
+        />
+      ) : null}
+
+      {tab === "giveaways" ? (
+        <Placeholder
+          title="Розыгрыши"
+          text="Скоро: розыгрыши и акции для игроков."
         />
       ) : null}
 
       <nav className="bottom-nav" aria-label="Навигация">
         {(
           [
-            ["invite", "👥", "Пригласить"],
+            ["inventory", "🎒", "Инвентарь"],
             ["wallet", "💼", "Кошелёк"],
             ["home", "🏠", "Главная"],
-            ["play", "🎮", "Игры"],
             ["rating", "🏆", "Рейтинг"],
+            ["giveaways", "🎁", "Розыгрыши"],
           ] as const
         ).map(([id, ico, label]) => (
           <button
@@ -568,22 +566,7 @@ function HomeScreen({
 }) {
   return (
     <div className="fade-up">
-      <div className="flex items-center gap-2 px-4 pb-2">
-        <span className="h-2 w-2 rounded-full bg-[var(--green)] shadow-[0_0_8px_#37d67a]" />
-        <span className="text-sm font-semibold">Live</span>
-        <span className="text-xs text-[var(--muted)]">
-          {inTelegram ? "в Telegram" : "превью"}
-          {demo ? " · демо" : ""}
-        </span>
-      </div>
-
-      <div className="live-rail" aria-label="Лента выигрышей">
-        {LIVE_TILES.map((tile, i) => (
-          <div key={i} className="live-tile" style={{ background: tile.bg }} aria-hidden>
-            {tile.emoji}
-          </div>
-        ))}
-      </div>
+      <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
       <div className="preview-stack">
         <button
