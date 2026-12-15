@@ -14,13 +14,7 @@ export async function POST(request: Request) {
     ton?: number;
   } | null;
 
-  if (
-    !isOperator({
-      playerId: auth.player.id,
-      telegramId: auth.player.telegramId,
-      demo: auth.demo,
-    })
-  ) {
+  if (!isOperator({ telegramId: auth.player.telegramId, demo: auth.demo })) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 

@@ -1,4 +1,4 @@
-import { adminPinConfigured, isAdminTelegramId } from "@/lib/admin";
+import { isAdminTelegramId } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { touchLastSeen } from "@/lib/players";
 import { starsPaymentsEnabled } from "@/lib/telegram";
@@ -16,9 +16,6 @@ export async function GET() {
     {
       player: auth.player,
       isAdmin: isAdminTelegramId(auth.player.telegramId),
-      // PIN unlock only for real Telegram sessions (never demo / anonymous).
-      adminPinGate:
-        adminPinConfigured() && !auth.demo && auth.player.telegramId != null,
       payments: {
         stars: live,
         ton: tonOk || !live,
