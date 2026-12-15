@@ -381,19 +381,19 @@ body {
 
 /* —— Animated РАКЕТКА plate —— */
 .rocket-plate {
-  min-height: 188px;
+  min-height: 200px;
   padding-right: 72px;
-  padding-bottom: 64px;
+  padding-bottom: 68px;
 }
 
 .rocket-plate.has-gift {
-  padding-bottom: 78px;
+  padding-bottom: 82px;
 }
 
 .rocket-mult {
   position: absolute;
   left: 16px;
-  top: 86px;
+  bottom: 72px;
   font-family: var(--font-display), sans-serif;
   font-size: 26px;
   font-weight: 800;
@@ -401,6 +401,10 @@ body {
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
   transition: color 0.2s ease, transform 0.15s ease;
   z-index: 2;
+}
+
+.rocket-plate.has-gift .rocket-mult {
+  bottom: 86px;
 }
 
 .rocket-mult.is-live {
