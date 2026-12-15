@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { beginCell } from "@ton/core";
-import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
+import { THEME, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
 import type { SessionPlayer } from "@/lib/types";
 
 const TON_AMOUNTS = [0.1, 0.5, 1, 2, 5];
@@ -33,7 +33,7 @@ export function TonDepositPanel({
   useEffect(() => {
     tonConnectUI.uiOptions = {
       language: "ru",
-      uiPreferences: { theme: "DARK" },
+      uiPreferences: { theme: THEME.DARK },
       actionsConfiguration: {
         skipRedirectToWallet: "never",
       },
