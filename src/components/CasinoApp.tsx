@@ -5,7 +5,7 @@ import type { Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 
 type GameId = "slots" | "roulette" | "dice";
-type TabId = "home" | "play" | "wallet" | "rating" | "invite";
+type TabId = "home" | "play" | "wallet" | "rating" | "inventory" | "giveaways";
 type Payments = {
   stars: boolean;
   ton: boolean;
@@ -520,21 +520,28 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "invite" ? (
+      {tab === "inventory" ? (
         <Placeholder
-          title="Пригласить"
-          text="Реферальная программа скоро. Пока зовите друзей в бота вручную."
+          title="Инвентарь"
+          text="Здесь появятся ваши предметы и награды."
+        />
+      ) : null}
+
+      {tab === "giveaways" ? (
+        <Placeholder
+          title="Розыгрыши"
+          text="Скоро: розыгрыши и акции для игроков."
         />
       ) : null}
 
       <nav className="bottom-nav" aria-label="Навигация">
         {(
           [
-            ["invite", "👥", "Пригласить"],
+            ["inventory", "🎒", "Инвентарь"],
             ["wallet", "💼", "Кошелёк"],
             ["home", "🏠", "Главная"],
-            ["play", "🎮", "Игры"],
             ["rating", "🏆", "Рейтинг"],
+            ["giveaways", "🎁", "Розыгрыши"],
           ] as const
         ).map(([id, ico, label]) => (
           <button
