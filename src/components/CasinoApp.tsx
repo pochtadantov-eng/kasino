@@ -81,6 +81,9 @@ export function CasinoApp() {
           }
         }
 
+        // Register Telegram webhook + Mini App menu when secrets are present.
+        void fetch("/api/telegram/ensure", { method: "POST" });
+
         const me = await fetch("/api/me");
         if (me.ok) {
           const data = await me.json();
