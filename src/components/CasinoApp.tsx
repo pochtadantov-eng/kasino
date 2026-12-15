@@ -346,6 +346,7 @@ export function CasinoApp() {
           type="button"
           className="btn btn-purple px-3 py-2 text-sm"
           onClick={() => {
+            setCurrency("ton");
             setDepositOpen(true);
             setTab("wallet");
           }}
@@ -567,20 +568,22 @@ export function CasinoApp() {
                 Закрыть
               </button>
             </div>
-            <div className="seg mb-3">
+            <div className="pay-tabs mb-3">
               <button
                 type="button"
-                className={currency === "stars" ? "active" : ""}
-                onClick={() => setCurrency("stars")}
+                className={`pay-tab ${currency === "ton" ? "active" : ""}`}
+                onClick={() => setCurrency("ton")}
               >
-                Stars
+                <span className="connect-wallet-diamond" aria-hidden />
+                TON
               </button>
               <button
                 type="button"
-                className={currency === "ton" ? "active" : ""}
-                onClick={() => setCurrency("ton")}
+                className={`pay-tab ${currency === "stars" ? "active" : ""}`}
+                onClick={() => setCurrency("stars")}
               >
-                TON
+                <span aria-hidden>★</span>
+                Stars
               </button>
             </div>
             {currency === "stars" ? (
@@ -794,20 +797,22 @@ function WalletScreen({
   return (
     <section className="fade-up px-4 pb-4">
       <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
-      <div className="seg mb-4">
+      <div className="pay-tabs mb-4">
         <button
           type="button"
-          className={currency === "stars" ? "active" : ""}
-          onClick={() => setCurrency("stars")}
+          className={`pay-tab ${currency === "ton" ? "active" : ""}`}
+          onClick={() => setCurrency("ton")}
         >
-          Stars
+          <span className="connect-wallet-diamond" aria-hidden />
+          TON
         </button>
         <button
           type="button"
-          className={currency === "ton" ? "active" : ""}
-          onClick={() => setCurrency("ton")}
+          className={`pay-tab ${currency === "stars" ? "active" : ""}`}
+          onClick={() => setCurrency("stars")}
         >
-          TON
+          <span aria-hidden>★</span>
+          Stars
         </button>
       </div>
 

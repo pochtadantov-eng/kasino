@@ -400,6 +400,80 @@ body {
   animation: fade-up 420ms ease both;
 }
 
+/* Epic Gift–style connect wallet CTA */
+.connect-wallet-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  cursor: pointer;
+  border-radius: 16px;
+  padding: 16px 18px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, #3aa0ff 0%, #1e88e5 100%);
+  box-shadow: 0 10px 28px rgba(30, 136, 229, 0.35);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.connect-wallet-btn:active {
+  transform: scale(0.98);
+}
+
+.connect-wallet-diamond {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.connect-wallet-diamond::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  background: #1e88e5;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+.pay-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+}
+
+.pay-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  cursor: pointer;
+  border-radius: 14px;
+  padding: 12px 10px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.pay-tab.active {
+  background: var(--purple-soft);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(124, 92, 255, 0.35);
+}
+
 @keyframes fade-up {
   from {
     opacity: 0;
