@@ -1,6 +1,7 @@
 import { creditBalance } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { handleBotMessage, type TelegramUpdate } from "@/lib/bot";
+import { ensureTelegramBotWired } from "@/lib/telegram-ensure";
 import {
   botToken,
   telegramApi,
@@ -18,6 +19,9 @@ export async function POST(request: Request) {
   ) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
+
+  // Keep menu button / webhook registration fresh after secret changes.
+  void ensureTelegramBotWired(false);
 
   const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
   if (!update) return Response.json({ ok: true });

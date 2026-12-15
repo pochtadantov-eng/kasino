@@ -28,11 +28,11 @@ export type TelegramUpdate = {
 };
 
 export function appPublicUrl(): string {
-  return (
+  const raw =
     process.env.APP_URL?.trim() ||
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    ""
-  );
+    "";
+  return raw.replace(/\/$/, "");
 }
 
 export function miniAppKeyboard() {
@@ -40,12 +40,23 @@ export function miniAppKeyboard() {
   if (!url) return undefined;
   return {
     inline_keyboard: [
-      [{ text: "🎰 Открыть Kasino", web_app: { url } }],
+      [{ text: "Открыть Kasino", web_app: { url } }],
       [
         { text: "Баланс", callback_data: "balance_help" },
         { text: "Помощь", callback_data: "help" },
       ],
     ],
+  };
+}
+
+/** Persistent reply keyboard with Web App button (shows under the chat input). */
+export function miniAppReplyKeyboard() {
+  const url = appPublicUrl();
+  if (!url) return undefined;
+  return {
+    keyboard: [[{ text: "Открыть Kasino", web_app: { url } }]],
+    resize_keyboard: true,
+    is_persistent: true,
   };
 }
 
@@ -60,13 +71,28 @@ export function welcomeText(name?: string) {
 }
 
 export async function sendWelcome(chatId: number, firstName?: string) {
-  const keyboard = miniAppKeyboard();
-  return telegramApi("sendMessage", {
+  const url = appPublicUrl();
+  const inline = miniAppKeyboard();
+  const reply = miniAppReplyKeyboard();
+
+  // Prefer the persistent reply keyboard (easy to tap); also send inline if needed.
+  const first = await telegramApi("sendMessage", {
     chat_id: chatId,
-    text: welcomeText(firstName),
+    text: url
+      ? welcomeText(firstName)
+      : `${welcomeText(firstName)}\n\n_Ссылка Mini App ещё не настроена (APP_URL)._`,
     parse_mode: "Markdown",
-    reply_markup: keyboard,
+    reply_markup: reply || inline,
   });
+
+  if (reply && inline) {
+    await telegramApi("sendMessage", {
+      chat_id: chatId,
+      text: "Или откройте по кнопке ниже:",
+      reply_markup: inline,
+    });
+  }
+  return first;
 }
 
 export async function sendHelp(chatId: number) {
