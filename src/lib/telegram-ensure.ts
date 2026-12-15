@@ -20,12 +20,16 @@ export async function ensureTelegramBotWired(force = false) {
   }
 
   if (!force) {
-    const rows = await sql<{ value: string }>(
-      "select value from app_kv where key = $1",
-      ["telegram_wired_for"],
-    );
-    if (rows[0]?.value === url) {
-      return { ok: true as const, skipped: true as const };
+    try {
+      const rows = await sql<{ value: string }>(
+        "select value from app_kv where key = $1",
+        ["telegram_wired_for"],
+      );
+      if (rows[0]?.value === url) {
+        return { ok: true as const, skipped: true as const };
+      }
+    } catch {
+      // DB slow/unavailable — still try Telegram wiring below.
     }
   }
 
