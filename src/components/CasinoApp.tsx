@@ -598,6 +598,7 @@ export function CasinoApp() {
           player={player}
           isAdmin={isAdmin}
           adminOpen={adminOpen}
+          onAdminOpen={() => setAdminOpen(true)}
           onAdminClose={() => setAdminOpen(false)}
           onPlayerUpdate={(p) => setPlayer(p)}
           onBack={goHome}
@@ -809,6 +810,7 @@ function InventoryScreen({
   player,
   isAdmin,
   adminOpen,
+  onAdminOpen,
   onAdminClose,
   onPlayerUpdate,
   onBack,
@@ -818,6 +820,7 @@ function InventoryScreen({
   player: SessionPlayer;
   isAdmin: boolean;
   adminOpen: boolean;
+  onAdminOpen: () => void;
   onAdminClose: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onBack: () => void;
@@ -869,6 +872,12 @@ function InventoryScreen({
           Отправить
         </button>
       </div>
+
+      {isAdmin ? (
+        <button type="button" className="btn gift-btn gift-btn-withdraw mb-3" onClick={onAdminOpen}>
+          Админ-панель · игроки и балансы
+        </button>
+      ) : null}
 
       {adminOpen && isAdmin ? (
         <AdminPanel player={player} onClose={onAdminClose} onPlayerUpdate={onPlayerUpdate} />
