@@ -66,7 +66,7 @@ export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminPinGate, setAdminPinGate] = useState(false);
-  const [adminPin, setAdminPin] = useState<string | null>(null);
+  const [adminGranted, setAdminGranted] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("home");
@@ -270,13 +270,13 @@ export function CasinoApp() {
   }, [tab, returnTab]);
 
   function onTopbarAvatarTap() {
-    if (!isAdmin && !adminPinGate && !adminPin) return;
+    if (!isAdmin && !adminPinGate && !adminGranted) return;
     if (adminTapTimer.current) window.clearTimeout(adminTapTimer.current);
     const next = adminTaps + 1;
     if (next >= 3) {
       setAdminTaps(0);
       setTab("inventory");
-      if (isAdmin || adminPin) setAdminOpen(true);
+      if (isAdmin || adminGranted) setAdminOpen(true);
       return;
     }
     setAdminTaps(next);
@@ -664,13 +664,13 @@ export function CasinoApp() {
           player={player}
           isAdmin={isAdmin}
           adminPinGate={adminPinGate}
-          adminPin={adminPin}
+          adminGranted={adminGranted}
           adminOpen={adminOpen}
           onAdminOpen={() => setAdminOpen(true)}
           onAdminClose={() => {
             setAdminOpen(false);
           }}
-          onAdminPin={(pin) => setAdminPin(pin)}
+          onAdminGranted={() => setAdminGranted(true)}
           onPlayerUpdate={(p) => setPlayer(p)}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
@@ -966,11 +966,11 @@ function InventoryScreen({
   player,
   isAdmin,
   adminPinGate,
-  adminPin,
+  adminGranted,
   adminOpen,
   onAdminOpen,
   onAdminClose,
-  onAdminPin,
+  onAdminGranted,
   onPlayerUpdate,
   onUpgrade,
   onStatus,
@@ -978,11 +978,11 @@ function InventoryScreen({
   player: SessionPlayer;
   isAdmin: boolean;
   adminPinGate: boolean;
-  adminPin: string | null;
+  adminGranted: boolean;
   adminOpen: boolean;
   onAdminOpen: () => void;
   onAdminClose: () => void;
-  onAdminPin: (pin: string | null) => void;
+  onAdminGranted: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
@@ -995,7 +995,7 @@ function InventoryScreen({
   const [pinInput, setPinInput] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState("");
-  const adminUnlocked = isAdmin || Boolean(adminPin);
+  const adminUnlocked = isAdmin || adminGranted;
 
   useEffect(() => {
     let list = loadClaimedGifts();
@@ -1019,7 +1019,7 @@ function InventoryScreen({
   }
 
   function requestAdmin() {
-    if (isAdmin || adminPin) {
+    if (isAdmin || adminGranted) {
       onAdminOpen();
       return;
     }
@@ -1055,7 +1055,8 @@ function InventoryScreen({
         );
         return;
       }
-      onAdminPin(pinInput.trim());
+      setPinInput("");
+      onAdminGranted();
       setSheet(null);
       onAdminOpen();
     } catch {
@@ -1111,12 +1112,7 @@ function InventoryScreen({
       ) : null}
 
       {adminOpen && adminUnlocked ? (
-        <AdminPanel
-          player={player}
-          adminPin={adminPin}
-          onClose={onAdminClose}
-          onPlayerUpdate={onPlayerUpdate}
-        />
+        <AdminPanel player={player} onClose={onAdminClose} onPlayerUpdate={onPlayerUpdate} />
       ) : null}
 
       {items.length === 0 ? (
@@ -1368,12 +1364,10 @@ function UpgradeScreen({
 
 function AdminPanel({
   player,
-  adminPin,
   onClose,
   onPlayerUpdate,
 }: {
   player: SessionPlayer;
-  adminPin: string | null;
   onClose: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
 }) {
@@ -1387,17 +1381,10 @@ function AdminPanel({
 
   const selected = users.find((u) => u.id === selectedId) ?? null;
 
-  function adminHeaders(extra?: HeadersInit): HeadersInit {
-    const headers: Record<string, string> = {};
-    if (adminPin) headers["x-admin-pin"] = adminPin;
-    if (extra) Object.assign(headers, extra);
-    return headers;
-  }
-
   async function loadUsers(opts?: { seedInputs?: boolean }) {
     if (opts?.seedInputs) setLoading(true);
     try {
-      const res = await fetch("/api/admin/players", { headers: adminHeaders() });
+      const res = await fetch("/api/admin/players");
       const data = (await res.json()) as { players?: AdminPlayerRow[]; error?: string };
       if (!res.ok || !data.players) {
         setStatus(data.error === "forbidden" ? "Нет доступа" : data.error || "Ошибка списка");
@@ -1452,8 +1439,8 @@ function AdminPanel({
     try {
       const res = await fetch("/api/wallet/set-balance", {
         method: "POST",
-        headers: adminHeaders({ "content-type": "application/json" }),
-        body: JSON.stringify({ playerId: selectedId, stars, ton, pin: adminPin ?? undefined }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ playerId: selectedId, stars, ton }),
       });
       const data = (await res.json()) as {
         player?: SessionPlayer;
