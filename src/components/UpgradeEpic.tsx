@@ -187,14 +187,15 @@ export function UpgradeEpic({
             />
           ) : null}
 
-          {/* Tick marks */}
+          {/* Tick marks — same short length all around (incl. 0 / 50 / 100) */}
           {Array.from({ length: 40 }, (_, i) => {
             const a = (i / 40) * Math.PI * 2 - Math.PI / 2;
-            const major = i % 10 === 0;
-            const x1 = 130 + Math.cos(a) * (major ? 78 : 82);
-            const y1 = 130 + Math.sin(a) * (major ? 78 : 82);
-            const x2 = 130 + Math.cos(a) * 88;
-            const y2 = 130 + Math.sin(a) * 88;
+            const inner = 83;
+            const outer = 88;
+            const x1 = 130 + Math.cos(a) * inner;
+            const y1 = 130 + Math.sin(a) * inner;
+            const x2 = 130 + Math.cos(a) * outer;
+            const y2 = 130 + Math.sin(a) * outer;
             return (
               <line
                 key={i}
@@ -202,7 +203,7 @@ export function UpgradeEpic({
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                className={major ? "upgrade-gauge-tick-major" : "upgrade-gauge-tick"}
+                className="upgrade-gauge-tick"
               />
             );
           })}

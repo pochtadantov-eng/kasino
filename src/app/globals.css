@@ -1388,13 +1388,8 @@ body {
 }
 
 .upgrade-gauge-tick {
-  stroke: rgba(255, 255, 255, 0.18);
+  stroke: rgba(255, 255, 255, 0.28);
   stroke-width: 1.2;
-}
-
-.upgrade-gauge-tick-major {
-  stroke: rgba(255, 255, 255, 0.45);
-  stroke-width: 1.8;
 }
 
 .upgrade-gauge-needle {
