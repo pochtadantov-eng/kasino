@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { EpicHome } from "@/components/EpicHome";
+import { LiveWinsRail } from "@/components/LiveWinsRail";
+import { RocketPlate } from "@/components/RocketPlate";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 import { loadClaimedGifts, saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
   | "home"
+  | "games"
   | "play"
   | "wallet"
   | "rating"
@@ -195,9 +198,12 @@ export function CasinoApp() {
     setStatus("");
   }
 
+  const [returnTab, setReturnTab] = useState<TabId>("home");
+
   function openUpgrade(gift?: ClaimedGift | null) {
     haptic();
     const items = loadClaimedGifts();
+    setReturnTab(tab === "inventory" || tab === "games" ? tab : "home");
     setUpgradeGift(gift ?? items[0] ?? sampleInventoryGift());
     setTab("upgrade");
   }
@@ -206,6 +212,12 @@ export function CasinoApp() {
     haptic();
     setTab("home");
     setUpgradeGift(null);
+  }
+
+  function leaveUpgrade() {
+    haptic();
+    setUpgradeGift(null);
+    setTab(returnTab);
   }
 
   function onTopbarAvatarTap() {
@@ -421,6 +433,14 @@ export function CasinoApp() {
       </header>
 
       {tab === "home" ? (
+        <HomeScreen
+          onOpenGame={openGame}
+          demo={Boolean(player.demo || payments?.demoMode)}
+          inTelegram={inTelegram}
+        />
+      ) : null}
+
+      {tab === "games" ? (
         <EpicHome
           onOpenGame={openGame}
           onOpenUpgrade={() => openUpgrade()}
@@ -608,7 +628,11 @@ export function CasinoApp() {
       ) : null}
 
       {tab === "upgrade" ? (
-        <UpgradeScreen gift={upgradeGift} onBack={goHome} onOpenInventory={() => setTab("inventory")} />
+        <UpgradeScreen
+          gift={upgradeGift}
+          onBack={leaveUpgrade}
+          onOpenInventory={() => setTab("inventory")}
+        />
       ) : null}
 
       {tab === "invite" ? (
@@ -631,8 +655,8 @@ export function CasinoApp() {
         {(
           [
             ["inventory", "📦", "Инвентарь"],
-            ["invite", "👥", "Пригласить"],
             ["home", "🏠", "Главная"],
+            ["games", "🎮", "Игры"],
             ["rating", "🏆", "Рейтинг"],
             ["rewards", "🪙", "Награды"],
           ] as const
@@ -641,7 +665,9 @@ export function CasinoApp() {
             key={id}
             type="button"
             className={`nav-item ${
-              tab === id || (id === "home" && (tab === "play" || tab === "upgrade"))
+              tab === id ||
+              (id === "home" && tab === "play") ||
+              (id === "games" && tab === "upgrade")
                 ? "active"
                 : ""
             }`}
@@ -666,6 +692,112 @@ function SectionBack({ onBack }: { onBack: () => void }) {
     <button type="button" className="section-back" onClick={onBack}>
       <span aria-hidden>‹</span> Назад
     </button>
+  );
+}
+
+function HomeScreen({
+  onOpenGame,
+  demo,
+  inTelegram,
+}: {
+  onOpenGame: (id: GameId) => void;
+  demo: boolean;
+  inTelegram: boolean;
+}) {
+  return (
+    <div className="fade-up">
+      <LiveWinsRail inTelegram={inTelegram} demo={demo} />
+
+      <div className="preview-stack">
+        <RocketPlate onOpenGame={() => onOpenGame("dice")} />
+
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background: "linear-gradient(105deg, #ffca28 0%, #ff8f00 48%, #2979ff 49%, #1565c0 100%)",
+          }}
+          onClick={() => onOpenGame("roulette")}
+        >
+          <span className="badge">PVP HUB</span>
+          <div className="preview-title">РУЛЕТКА</div>
+          <div className="preview-sub">Цвет и чётность · до ×35 на число</div>
+          <div className="absolute bottom-3 right-3 flex -space-x-2">
+            {["А", "М", "К"].map((letter, i) => (
+              <span
+                key={letter}
+                className="grid h-8 w-8 place-items-center rounded-full border-2 border-white/40 text-xs font-bold"
+                style={{
+                  background: i === 1 ? "#7c5cff" : "#263238",
+                  animation: `bob 2.6s ease-in-out ${i * 0.25}s infinite`,
+                }}
+              >
+                {letter}
+              </span>
+            ))}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background: "linear-gradient(135deg, #b388ff 0%, #7c5cff 50%, #4527a0 100%)",
+          }}
+          onClick={() => onOpenGame("slots")}
+        >
+          <span className="badge badge-new">NEW</span>
+          <div className="preview-title">PLAY HUB</div>
+          <div className="preview-sub">Слоты · три барабана · джекпот ×25</div>
+          <div className="mt-3 flex gap-2">
+            {["✦", "★", "7"].map((s, i) => (
+              <span
+                key={s}
+                className="grid h-10 w-10 place-items-center rounded-xl bg-black/25 text-lg"
+                style={{ animation: `bob 2.2s ease-in-out ${i * 0.2}s infinite` }}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        </button>
+      </div>
+
+      <div className="promo-grid">
+        <div
+          className="promo"
+          style={{
+            background:
+              "radial-gradient(circle at 70% 20%, rgba(245,200,76,0.25), transparent 50%), #17171d",
+          }}
+        >
+          <div className="text-xs font-bold tracking-widest text-[var(--gold)]">FREE24</div>
+          <div className="mt-2 text-2xl" aria-hidden>
+            🪙
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Ежедневный бонус скоро</p>
+          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
+            FREE
+          </button>
+        </div>
+        <div
+          className="promo"
+          style={{
+            background:
+              "radial-gradient(circle at 30% 20%, rgba(255,107,181,0.28), transparent 55%), #17171d",
+          }}
+        >
+          <div className="text-xs font-bold tracking-widest text-[var(--pink)]">GIFTS</div>
+          <div className="mt-2 text-2xl" aria-hidden>
+            🎁
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Подарки и кейсы — next</p>
+          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
+            FREE
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
