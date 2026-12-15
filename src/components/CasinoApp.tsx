@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
@@ -515,7 +515,13 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "inventory" ? <InventoryScreen /> : null}
+      {tab === "inventory" ? (
+        <InventoryScreen
+          player={player}
+          initials={initials}
+          onPlayerUpdate={(p) => setPlayer(p)}
+        />
+      ) : null}
 
       {tab === "giveaways" ? (
         <Placeholder
@@ -766,8 +772,19 @@ function Placeholder({ title, text }: { title: string; text: string }) {
   );
 }
 
-function InventoryScreen() {
+function InventoryScreen({
+  player,
+  initials,
+  onPlayerUpdate,
+}: {
+  player: SessionPlayer;
+  initials: string;
+  onPlayerUpdate: (p: SessionPlayer) => void;
+}) {
   const [items, setItems] = useState<ClaimedGift[]>([]);
+  const [taps, setTaps] = useState(0);
+  const [exchangeOpen, setExchangeOpen] = useState(false);
+  const tapTimer = useRef<number | null>(null);
 
   useEffect(() => {
     setItems(loadClaimedGifts());
@@ -780,10 +797,45 @@ function InventoryScreen() {
     };
   }, []);
 
+  function onAvatarTap() {
+    if (tapTimer.current) window.clearTimeout(tapTimer.current);
+    const next = taps + 1;
+    if (next >= 3) {
+      setTaps(0);
+      setExchangeOpen(true);
+      return;
+    }
+    setTaps(next);
+    tapTimer.current = window.setTimeout(() => setTaps(0), 900);
+  }
+
   return (
     <section className="fade-up px-4 py-6">
-      <h2 className="text-xl font-bold">Инвентарь</h2>
-      <p className="mt-1 text-sm text-[var(--muted)]">Ваши предметы и награды</p>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          className="avatar inventory-avatar"
+          aria-label="Профиль"
+          onClick={onAvatarTap}
+        >
+          {initials}
+        </button>
+        <div>
+          <h2 className="text-xl font-bold">Инвентарь</h2>
+          <p className="mt-0.5 text-sm text-[var(--muted)]">
+            {player.displayName || "Игрок"} · ваши предметы
+          </p>
+        </div>
+      </div>
+
+      {exchangeOpen ? (
+        <ExchangePanel
+          player={player}
+          onClose={() => setExchangeOpen(false)}
+          onPlayerUpdate={onPlayerUpdate}
+        />
+      ) : null}
+
       {items.length === 0 ? (
         <p className="mt-10 text-center text-sm text-[var(--muted)]">Пока пусто</p>
       ) : (
@@ -801,6 +853,198 @@ function InventoryScreen() {
         </div>
       )}
     </section>
+  );
+}
+
+type RateInfo = {
+  starsPerTon: number;
+  tonPerStar: number;
+  tonUsd: number;
+  starsUsd: number;
+  source: string;
+};
+
+function ExchangePanel({
+  player,
+  onClose,
+  onPlayerUpdate,
+}: {
+  player: SessionPlayer;
+  onClose: () => void;
+  onPlayerUpdate: (p: SessionPlayer) => void;
+}) {
+  const [mode, setMode] = useState<"ton" | "stars">("ton");
+  const [tonInput, setTonInput] = useState("40");
+  const [starsInput, setStarsInput] = useState("");
+  const [pin, setPin] = useState("");
+  const [pinRequired, setPinRequired] = useState(false);
+  const [rate, setRate] = useState<RateInfo | null>(null);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/rates");
+        const data = (await res.json()) as { rate?: RateInfo; pinRequired?: boolean };
+        if (!alive) return;
+        if (data.rate) setRate(data.rate);
+        setPinRequired(Boolean(data.pinRequired));
+      } catch {
+        if (alive) setStatus("Не удалось загрузить курс");
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const starsPerTon = rate?.starsPerTon ?? 50;
+  const tonVal = Number(tonInput);
+  const starsVal = Number(starsInput);
+  const starsFromTon =
+    Number.isFinite(tonVal) && tonVal >= 0 ? Math.round(tonVal * starsPerTon) : 0;
+  const tonFromStars =
+    Number.isFinite(starsVal) && starsVal >= 0 ? starsVal / starsPerTon : 0;
+
+  useEffect(() => {
+    if (mode === "ton" && rate) {
+      setStarsInput(String(Math.round(Number(tonInput || 0) * rate.starsPerTon)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rate]);
+
+  function onTonChange(v: string) {
+    setMode("ton");
+    setTonInput(v);
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) {
+      setStarsInput(String(Math.round(n * starsPerTon)));
+    }
+  }
+
+  function onStarsChange(v: string) {
+    setMode("stars");
+    setStarsInput(v);
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0 && starsPerTon > 0) {
+      setTonInput((n / starsPerTon).toFixed(4));
+    }
+  }
+
+  async function apply() {
+    const stars = Math.round(Number(starsInput));
+    if (!Number.isFinite(stars) || stars < 0) {
+      setStatus("Некорректные Stars");
+      return;
+    }
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/wallet/set-balance", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          stars,
+          pin: pinRequired ? pin : undefined,
+        }),
+      });
+      const data = (await res.json()) as { player?: SessionPlayer; error?: string };
+      if (!res.ok || !data.player) {
+        setStatus(
+          data.error === "bad_pin"
+            ? "Неверный PIN"
+            : data.error === "admin_pin_required"
+              ? "Нужен ADMIN_PIN в секретах"
+              : data.error || "Ошибка",
+        );
+        return;
+      }
+      onPlayerUpdate(data.player);
+      setStatus(`Баланс Stars: ${formatStars(data.player.wallet.stars)}`);
+    } catch {
+      setStatus("Сеть недоступна");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="exchange-panel mt-4">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-bold">Обмен · Stars ↔ TON</div>
+          <div className="text-[10px] text-[var(--muted)]">
+            {rate
+              ? `1 TON ≈ ${rate.starsPerTon.toFixed(1)} ★ · источник ${rate.source}`
+              : "Загрузка курса…"}
+          </div>
+        </div>
+        <button type="button" className="btn btn-soft px-2 py-1 text-xs" onClick={onClose}>
+          Закрыть
+        </button>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="exchange-field">
+          <span>TON</span>
+          <input
+            inputMode="decimal"
+            value={tonInput}
+            onChange={(e) => onTonChange(e.target.value)}
+            placeholder="40"
+          />
+        </label>
+        <label className="exchange-field">
+          <span>Stars</span>
+          <input
+            inputMode="numeric"
+            value={starsInput}
+            onChange={(e) => onStarsChange(e.target.value)}
+            placeholder="0"
+          />
+        </label>
+      </div>
+
+      <p className="mt-2 text-xs text-[var(--muted)]">
+        {mode === "ton"
+          ? `${formatTon(Number.isFinite(tonVal) ? tonVal : 0)} TON ≈ ${formatStars(starsFromTon)} ★`
+          : `${formatStars(Number.isFinite(starsVal) ? starsVal : 0)} ★ ≈ ${formatTon(tonFromStars)} TON`}
+        {rate ? ` · TON $${rate.tonUsd.toFixed(3)} · ★ ≈ $${rate.starsUsd.toFixed(3)}` : ""}
+      </p>
+
+      {pinRequired ? (
+        <label className="exchange-field mt-2">
+          <span>ADMIN PIN</span>
+          <input
+            type="password"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            placeholder="••••"
+            autoComplete="off"
+          />
+        </label>
+      ) : null}
+
+      <button
+        type="button"
+        className="btn btn-purple mt-3 w-full py-2.5 text-sm"
+        disabled={busy}
+        onClick={() => void apply()}
+      >
+        {busy ? "Сохраняем…" : "Поставить Stars на баланс"}
+      </button>
+      {status ? (
+        <p className="mt-2 text-center text-xs text-[var(--gold)]" role="status">
+          {status}
+        </p>
+      ) : (
+        <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
+          Курс ориентир: CoinGecko TON + референс Stars (Fragment-like)
+        </p>
+      )}
+    </div>
   );
 }
 

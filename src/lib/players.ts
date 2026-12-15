@@ -83,6 +83,56 @@ export async function creditBalance(
   return rows[0];
 }
 
+/** Absolute balance set (admin / exchange panel). */
+export async function setBalances(
+  playerId: string,
+  input: { stars?: number; ton?: number },
+  meta: Record<string, unknown> = {},
+): Promise<Player> {
+  if (input.stars == null && input.ton == null) {
+    throw new Error("nothing_to_set");
+  }
+  if (input.stars != null && (!Number.isFinite(input.stars) || input.stars < 0)) {
+    throw new Error("bad_stars");
+  }
+  if (input.ton != null && (!Number.isFinite(input.ton) || input.ton < 0)) {
+    throw new Error("bad_ton");
+  }
+
+  const before = await getPlayer(playerId);
+  if (!before) throw new Error("player_not_found");
+
+  const stars = input.stars != null ? input.stars : toNumber(before.stars_balance);
+  const ton = input.ton != null ? input.ton : toNumber(before.ton_balance);
+
+  const rows = await sql<Player>(
+    `update players
+     set stars_balance = $2, ton_balance = $3, updated_at = now()
+     where id = $1
+     returning *`,
+    [playerId, stars, ton],
+  );
+  if (!rows[0]) throw new Error("player_not_found");
+
+  const dStars = stars - toNumber(before.stars_balance);
+  const dTon = ton - toNumber(before.ton_balance);
+  if (dStars !== 0) {
+    await sql(
+      `insert into ledger (player_id, currency, amount, kind, meta)
+       values ($1, 'stars', $2, 'admin_set', $3::jsonb)`,
+      [playerId, dStars, JSON.stringify(meta)],
+    );
+  }
+  if (dTon !== 0) {
+    await sql(
+      `insert into ledger (player_id, currency, amount, kind, meta)
+       values ($1, 'ton', $2, 'admin_set', $3::jsonb)`,
+      [playerId, dTon, JSON.stringify(meta)],
+    );
+  }
+  return rows[0];
+}
+
 export async function debitBalance(
   playerId: string,
   currency: "stars" | "ton",

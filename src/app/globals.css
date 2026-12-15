@@ -576,6 +576,45 @@ body {
   }
 }
 
+.inventory-avatar {
+  border: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.exchange-panel {
+  border-radius: 16px;
+  padding: 12px;
+  background: #16161a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.exchange-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.exchange-field input {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0c0c10;
+  color: #fff;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 650;
+  outline: none;
+}
+
+.exchange-field input:focus {
+  border-color: rgba(124, 92, 255, 0.55);
+}
+
 .inventory-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
