@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  loadClaimedGifts,
+  ensureStarterGifts,
   type ClaimedGift,
 } from "@/lib/claimedGifts";
 import {
@@ -85,7 +85,7 @@ export function UpgradeEpic({
   }, [initialGift?.id]);
 
   useEffect(() => {
-    if (sheet === "source") setInventory(loadClaimedGifts());
+    if (sheet === "source") setInventory(ensureStarterGifts());
     if (sheet === "target") {
       const midRare = GIFT_COLLECTIONS.filter((c) => c.tier === "mid" || c.tier === "rare");
       const commons = GIFT_COLLECTIONS.filter((c) => c.tier === "common").slice(0, 8);

@@ -9,12 +9,13 @@ import { RocketPlate } from "@/components/RocketPlate";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 import {
+  ensureStarterGifts,
   loadClaimedGifts,
   removeClaimedGift,
   saveClaimedGift,
   type ClaimedGift,
 } from "@/lib/claimedGifts";
-import { giftImageUrl, sharpenGiftUrl } from "@/lib/telegramGifts";
+import { sharpenGiftUrl } from "@/lib/telegramGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
@@ -170,6 +171,11 @@ export function CasinoApp() {
     setStake(currency === "stars" ? 5 : 0.1);
     setStatus("");
   }, [currency]);
+
+  useEffect(() => {
+    if (!player) return;
+    ensureStarterGifts();
+  }, [player?.id]);
 
   useEffect(() => {
     if (!player) return;
@@ -844,16 +850,7 @@ function giftSellPrice(gift: ClaimedGift, floors?: Record<string, number>): numb
 }
 
 function sampleInventoryGift(): ClaimedGift {
-  return {
-    id: `sample_scaredcat_${Date.now()}`,
-    slug: "scaredcat",
-    name: "Scared Cat",
-    model: "Midnight",
-    nftId: 128,
-    imageUrl: giftImageUrl("scaredcat", 128, "large"),
-    multiplier: 33.68,
-    claimedAt: Date.now(),
-  };
+  return ensureStarterGifts()[0]!;
 }
 
 function GiftArt({
@@ -1019,10 +1016,7 @@ function InventoryScreen({
     function withSharpArt(list: ClaimedGift[]) {
       return list.map((g) => ({ ...g, imageUrl: sharpenGiftUrl(g.imageUrl, "large") }));
     }
-    let list = withSharpArt(loadClaimedGifts());
-    if (list.length === 0) {
-      list = withSharpArt(saveClaimedGift(sampleInventoryGift()));
-    }
+    const list = withSharpArt(ensureStarterGifts());
     setItems(list);
     const onStorage = () => setItems(withSharpArt(loadClaimedGifts()));
     window.addEventListener("storage", onStorage);
