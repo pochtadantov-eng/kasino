@@ -1,6 +1,11 @@
+"use client";
+
+import { useId } from "react";
+
 /**
- * Official TON mark: blue circle + crystal “T”
- * (geometry from ton-blockchain/ton brand asset, color #0098EA).
+ * Official TON mark: blue circle + white crystal “T”.
+ * Geometry from ton-blockchain/ton brand asset; white fill so it reads on dark UI
+ * (the cutout-only logo looks like a black arrow on dark backgrounds).
  */
 export function TonIcon({
   size = 16,
@@ -18,18 +23,16 @@ export function TonIcon({
       className={className}
       aria-hidden
     >
-      <g transform="scale(0.236877)">
-        <path
-          d="M118.204 0.000194514C183.486 0.000194514 236.408 52.9223 236.408 118.204C236.408 183.487 183.486 236.408 118.204 236.408C52.9216 236.408 0.000184007 183.486 0 118.204C0 52.9224 52.9215 0.000354089 118.204 0.000194514ZM74.1011 62.1964C57.6799 62.1964 47.268 79.9119 55.5308 94.2346L109.964 188.582C113.619 194.922 122.781 194.922 126.436 188.582L180.88 94.2346C189.132 79.9342 178.72 62.1965 162.31 62.1964H74.1011ZM162.288 78.8411C166.031 78.8411 168.234 82.812 166.45 85.9074L137.856 137.091L137.851 137.099L126.506 159.046V78.8411H162.288ZM109.872 78.8516V159.024L98.5376 137.087L98.5334 137.08L69.9294 85.9214L69.8468 85.7724C68.2134 82.6996 70.405 78.8516 74.0899 78.8516H109.872Z"
-          fill="#0098EA"
-        />
+      <circle cx="28" cy="28" r="28" fill="#0098EA" />
+      <g transform="scale(0.236877)" fill="#FFFFFF" fillRule="evenodd">
+        <path d="M74.1011 62.1964C57.6799 62.1964 47.268 79.9119 55.5308 94.2346L109.964 188.582C113.619 194.922 122.781 194.922 126.436 188.582L180.88 94.2346C189.132 79.9342 178.72 62.1965 162.31 62.1964H74.1011ZM162.288 78.8411C166.031 78.8411 168.234 82.812 166.45 85.9074L137.856 137.091L137.851 137.099L126.506 159.046V78.8411H162.288ZM109.872 78.8516V159.024L98.5376 137.087L98.5334 137.08L69.9294 85.9214L69.8468 85.7724C68.2134 82.6996 70.405 78.8516 74.0899 78.8516H109.872Z" />
       </g>
     </svg>
   );
 }
 
 /**
- * Telegram Premium Stars mark (official star path).
+ * Telegram Premium / Stars mark (official star path).
  */
 export function StarIcon({
   size = 16,
@@ -40,8 +43,8 @@ export function StarIcon({
   className?: string;
   variant?: "gold" | "onLight";
 }) {
-  const fill = variant === "onLight" ? "#F5A623" : "#FFC107";
-  // Premium path is 14×15 — keep aspect so points aren't clipped
+  const gradId = useId().replace(/:/g, "");
+  const fill = variant === "onLight" ? "#F5A623" : `url(#${gradId})`;
   const h = Math.round((size * 15) / 14);
   return (
     <svg
@@ -52,6 +55,15 @@ export function StarIcon({
       className={className}
       aria-hidden
     >
+      {variant === "gold" ? (
+        <defs>
+          <linearGradient id={gradId} x1="7" y1="0" x2="7" y2="15" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#FFE082" />
+            <stop offset="0.45" stopColor="#FFC107" />
+            <stop offset="1" stopColor="#FF8F00" />
+          </linearGradient>
+        </defs>
+      ) : null}
       <path
         fillRule="evenodd"
         clipRule="evenodd"

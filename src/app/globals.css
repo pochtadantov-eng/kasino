@@ -182,6 +182,8 @@ body {
   color: #fff;
   text-align: center;
   background: #16161a;
+  /* Prevent flex/content from stretching individual plates taller */
+  align-self: flex-start;
 }
 
 .live-win-gift {

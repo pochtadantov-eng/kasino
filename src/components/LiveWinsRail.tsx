@@ -96,13 +96,8 @@ function LiveWinTile({ win }: { win: LiveWin }) {
   }, [win.imageUrl, win.id]);
 
   const isGift = win.kind === "gift";
-  // Gifts: neutral chrome; stars/ton use dark tiles so official marks stay readable
-  const style =
-    isGift
-      ? undefined
-      : win.kind === "stars"
-        ? { background: "linear-gradient(160deg,#2a1a08 0%,#1a1208 55%,#0e0c0a 100%)" }
-        : { background: "linear-gradient(160deg,#0a1a2e 0%,#071018 55%,#05080c 100%)" };
+  // Same plate chrome for every kind — only media content differs
+  const style = isGift ? undefined : { background: "#121216" };
 
   return (
     <div
