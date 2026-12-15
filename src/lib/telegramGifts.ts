@@ -7,12 +7,16 @@ export type GiftBackdrop = {
   bg: string;
 };
 
+export type GiftTier = "common" | "mid" | "rare";
+
 export type GiftCollection = {
-  /** Fragment slug → nft.fragment.com/gift/{slug}-{id}.medium.jpg */
+  /** Fragment slug → nft.fragment.com/gift/{slug}-{id}.small.jpg */
   slug: string;
   name: string;
   models: string[];
+  /** Keep low so random ids usually exist and images load */
   maxId: number;
+  tier: GiftTier;
 };
 
 export const GIFT_BACKDROPS: GiftBackdrop[] = [
@@ -31,62 +35,73 @@ export const GIFT_BACKDROPS: GiftBackdrop[] = [
 ];
 
 export const GIFT_COLLECTIONS: GiftCollection[] = [
-  { slug: "durovscap", name: "Durov’s Cap", models: ["Classic", "Night Shift", "Golden Peak"], maxId: 8000 },
-  { slug: "jellybunny", name: "Jelly Bunny", models: ["Soft", "Candy", "Neon", "Crystal"], maxId: 12000 },
-  { slug: "homemadecake", name: "Homemade Cake", models: ["Cherry Kiss", "Vanilla", "Berry Frost"], maxId: 15000 },
-  { slug: "spicedwine", name: "Spiced Wine", models: ["Vintage", "Mulled", "Ruby"], maxId: 12000 },
-  { slug: "santahat", name: "Santa Hat", models: ["Classic", "Snow Tip", "Velvet"], maxId: 9000 },
-  { slug: "toybear", name: "Toy Bear", models: ["Honey", "Scout", "Midnight"], maxId: 10000 },
-  { slug: "plushpepe", name: "Plush Pepe", models: ["Chill", "Rare", "Gold Foil"], maxId: 8000 },
-  { slug: "preciouspeach", name: "Precious Peach", models: ["Cherry Secret", "Sunrise", "Velvet"], maxId: 10000 },
-  { slug: "signetring", name: "Signet Ring", models: ["Obsidian", "Royal", "Silver"], maxId: 8000 },
-  { slug: "diamondring", name: "Diamond Ring", models: ["Brilliant", "Ice Cut", "Noir"], maxId: 15000 },
-  { slug: "eternalrose", name: "Eternal Rose", models: ["Crimson", "Black Petal", "Frost"], maxId: 8000 },
-  { slug: "perfumebottle", name: "Perfume Bottle", models: ["Noir", "Bloom", "Amber"], maxId: 8000 },
-  { slug: "swisswatch", name: "Swiss Watch", models: ["Chrono", "Midnight", "Gold"], maxId: 8000 },
-  { slug: "lootbag", name: "Loot Bag", models: ["Raid", "Lucky", "Shadow"], maxId: 10000 },
-  { slug: "lovepotion", name: "Love Potion", models: ["Heartfelt", "Pink Mist", "Dark Elixir"], maxId: 10000 },
-  { slug: "hangingstar", name: "Hanging Star", models: ["Shamrock", "Snowflake", "Aurora"], maxId: 12000 },
-  { slug: "deskcalendar", name: "Desk Calendar", models: ["Monday", "Lucky Day", "Retro"], maxId: 20000 },
-  { slug: "jinglebell", name: "Jingle Bell", models: ["Silver", "Festive", "Antique"], maxId: 18000 },
-  { slug: "witchhat", name: "Witch Hat", models: ["Hex", "Moonlight", "Shadow"], maxId: 12000 },
-  { slug: "electricskull", name: "Electric Skull", models: ["Voltage", "Neon", "Void"], maxId: 8000 },
-  { slug: "scaredcat", name: "Scared Cat", models: ["Jump", "Midnight", "Ghost"], maxId: 8000 },
-  { slug: "evileye", name: "Evil Eye", models: ["Protect", "Ocean", "Void"], maxId: 8000 },
-  { slug: "spyagaric", name: "Spy Agaric", models: ["Agent", "Forest", "Toxic"], maxId: 10000 },
-  { slug: "hexpot", name: "Hex Pot", models: ["Brew", "Purple Mist", "Glow"], maxId: 10000 },
-  { slug: "kissedfrog", name: "Kissed Frog", models: ["Prince", "Pond", "Gold Crown"], maxId: 8000 },
-  { slug: "magicpotion", name: "Magic Potion", models: ["Arcane", "Blue Flame", "Void"], maxId: 8000 },
-  { slug: "skullflower", name: "Skull Flower", models: ["Bloom", "Dark Petal", "Ivory"], maxId: 8000 },
-  { slug: "berrybox", name: "Berry Box", models: ["Fresh", "Jam", "Frost"], maxId: 9000 },
-  { slug: "heartlocket", name: "Heart Locket", models: ["Open", "Gold Chain", "Noir"], maxId: 9000 },
-  { slug: "lightsword", name: "Light Sword", models: ["Plasma", "Cyan", "Crimson"], maxId: 8000 },
-  { slug: "heroichelmet", name: "Heroic Helmet", models: ["Knight", "Bronze", "Chrome"], maxId: 8000 },
-  { slug: "stellarrocket", name: "Stellar Rocket", models: ["Orbit", "Boost", "Cosmic"], maxId: 8000 },
-  { slug: "snoopdogg", name: "Snoop Dogg", models: ["Westside", "Gold Chain", "Chill"], maxId: 8000 },
-  { slug: "moneypot", name: "Money Pot", models: ["Jackpot", "Coins", "Black Gold"], maxId: 8000 },
-  { slug: "icecream", name: "Ice Cream", models: ["Vanilla", "Berry", "Mint Chip"], maxId: 8000 },
-  { slug: "moonpendant", name: "Moon Pendant", models: ["Crescent", "Silver", "Eclipse"], maxId: 8000 },
-  { slug: "nekohelmet", name: "Neko Helmet", models: ["Meow", "Pink Ears", "Void"], maxId: 9000 },
-  { slug: "tamagadget", name: "Tama Gadget", models: ["Pixel Pet", "Retro", "Lime"], maxId: 12000 },
-  { slug: "crystalball", name: "Crystal Ball", models: ["Oracle", "Fog", "Amethyst"], maxId: 8000 },
-  { slug: "genielamp", name: "Genie Lamp", models: ["Wish", "Brass", "Smoke"], maxId: 7000 },
-  { slug: "resistancedog", name: "Resistance Dog", models: ["Hero", "Patch", "Night Watch"], maxId: 15000 },
-  { slug: "mythmask", name: "Myth Mask", models: ["Oracle", "Jade", "Fire"], maxId: 15000 },
-  { slug: "luckylocket", name: "Lucky Locket", models: ["Clover", "Gold", "Noir"], maxId: 8000 },
-  { slug: "victorymedal", name: "Victory Medal", models: ["Champion", "Silver", "Gold"], maxId: 8000 },
-  { slug: "easteregg", name: "Easter Egg", models: ["Painted", "Gold Speck", "Noir"], maxId: 20000 },
-  { slug: "astralshard", name: "Astral Shard", models: ["Cosmic", "Violet", "Crystal"], maxId: 5000 },
-  { slug: "voodoodoll", name: "Voodoo Doll", models: ["Hex", "Stitched", "Shadow"], maxId: 8000 },
-  { slug: "flyingbroom", name: "Flying Broom", models: ["Sweep", "Night", "Spark"], maxId: 8000 },
-  { slug: "trappedheart", name: "Trapped Heart", models: ["Cage", "Ruby", "Noir"], maxId: 8000 },
-  { slug: "recordplayer", name: "Record Player", models: ["Vinyl", "Retro", "Gold"], maxId: 12000 },
-  { slug: "sakuraflower", name: "Sakura Flower", models: ["Bloom", "Pink Mist", "Night"], maxId: 12000 },
-  { slug: "tophat", name: "Top Hat", models: ["Gentleman", "Midnight", "Stripe"], maxId: 9000 },
-  { slug: "minioscar", name: "Mini Oscar", models: ["Gold", "Stage", "Spotlight"], maxId: 12000 },
-  { slug: "lolpop", name: "Lol Pop", models: ["Candy", "Swirl", "Cherry"], maxId: 12000 },
-  { slug: "gingercookie", name: "Ginger Cookie", models: ["Spicy", "Icing", "Festive"], maxId: 12000 },
+  // Common / cheaper — appear most often
+  { slug: "homemadecake", name: "Homemade Cake", models: ["Cherry Kiss", "Vanilla", "Berry Frost"], maxId: 2500, tier: "common" },
+  { slug: "jellybunny", name: "Jelly Bunny", models: ["Soft", "Candy", "Neon"], maxId: 2500, tier: "common" },
+  { slug: "spicedwine", name: "Spiced Wine", models: ["Vintage", "Mulled", "Ruby"], maxId: 2000, tier: "common" },
+  { slug: "santahat", name: "Santa Hat", models: ["Classic", "Snow Tip", "Velvet"], maxId: 1800, tier: "common" },
+  { slug: "berrybox", name: "Berry Box", models: ["Fresh", "Jam", "Frost"], maxId: 1800, tier: "common" },
+  { slug: "hangingstar", name: "Hanging Star", models: ["Shamrock", "Snowflake", "Aurora"], maxId: 2000, tier: "common" },
+  { slug: "jinglebell", name: "Jingle Bell", models: ["Silver", "Festive", "Antique"], maxId: 2000, tier: "common" },
+  { slug: "lolpop", name: "Lol Pop", models: ["Candy", "Swirl", "Cherry"], maxId: 2000, tier: "common" },
+  { slug: "gingercookie", name: "Ginger Cookie", models: ["Spicy", "Icing", "Festive"], maxId: 2000, tier: "common" },
+  { slug: "easteregg", name: "Easter Egg", models: ["Painted", "Gold Speck", "Noir"], maxId: 2500, tier: "common" },
+  { slug: "icecream", name: "Ice Cream", models: ["Vanilla", "Berry", "Mint Chip"], maxId: 1500, tier: "common" },
+  { slug: "deskcalendar", name: "Desk Calendar", models: ["Monday", "Lucky Day", "Retro"], maxId: 2500, tier: "common" },
+  { slug: "scaredcat", name: "Scared Cat", models: ["Jump", "Midnight", "Ghost"], maxId: 1500, tier: "common" },
+  { slug: "spyagaric", name: "Spy Agaric", models: ["Agent", "Forest", "Toxic"], maxId: 1800, tier: "common" },
+  { slug: "hexpot", name: "Hex Pot", models: ["Brew", "Purple Mist", "Glow"], maxId: 1800, tier: "common" },
+  { slug: "kissedfrog", name: "Kissed Frog", models: ["Prince", "Pond", "Gold Crown"], maxId: 1500, tier: "common" },
+  { slug: "sakuraflower", name: "Sakura Flower", models: ["Bloom", "Pink Mist", "Night"], maxId: 2000, tier: "common" },
+  { slug: "tophat", name: "Top Hat", models: ["Gentleman", "Midnight", "Stripe"], maxId: 1500, tier: "common" },
+  { slug: "witchhat", name: "Witch Hat", models: ["Hex", "Moonlight", "Shadow"], maxId: 2000, tier: "common" },
+  { slug: "evileye", name: "Evil Eye", models: ["Protect", "Ocean", "Void"], maxId: 1500, tier: "common" },
+  { slug: "skullflower", name: "Skull Flower", models: ["Bloom", "Dark Petal", "Ivory"], maxId: 1500, tier: "common" },
+  { slug: "flyingbroom", name: "Flying Broom", models: ["Sweep", "Night", "Spark"], maxId: 1500, tier: "common" },
+  { slug: "voodoodoll", name: "Voodoo Doll", models: ["Hex", "Stitched", "Shadow"], maxId: 1500, tier: "common" },
+  { slug: "trappedheart", name: "Trapped Heart", models: ["Cage", "Ruby", "Noir"], maxId: 1500, tier: "common" },
+  { slug: "magicpotion", name: "Magic Potion", models: ["Arcane", "Blue Flame", "Void"], maxId: 1500, tier: "common" },
+  { slug: "lovepotion", name: "Love Potion", models: ["Heartfelt", "Pink Mist", "Dark Elixir"], maxId: 1800, tier: "common" },
+  { slug: "electricskull", name: "Electric Skull", models: ["Voltage", "Neon", "Void"], maxId: 1500, tier: "common" },
+  { slug: "recordplayer", name: "Record Player", models: ["Vinyl", "Retro", "Gold"], maxId: 2000, tier: "common" },
+  { slug: "minioscar", name: "Mini Oscar", models: ["Gold", "Stage", "Spotlight"], maxId: 2000, tier: "common" },
+  { slug: "tamagadget", name: "Tama Gadget", models: ["Pixel Pet", "Retro", "Lime"], maxId: 2000, tier: "common" },
+  { slug: "nekohelmet", name: "Neko Helmet", models: ["Meow", "Pink Ears", "Void"], maxId: 1500, tier: "common" },
+  { slug: "toybear", name: "Toy Bear", models: ["Honey", "Scout", "Midnight"], maxId: 1800, tier: "common" },
+  { slug: "lootbag", name: "Loot Bag", models: ["Raid", "Lucky", "Shadow"], maxId: 1800, tier: "common" },
+  { slug: "heartlocket", name: "Heart Locket", models: ["Open", "Gold Chain", "Noir"], maxId: 1500, tier: "common" },
+  { slug: "moonpendant", name: "Moon Pendant", models: ["Crescent", "Silver", "Eclipse"], maxId: 1500, tier: "common" },
+  { slug: "crystalball", name: "Crystal Ball", models: ["Oracle", "Fog", "Amethyst"], maxId: 1500, tier: "common" },
+  { slug: "genielamp", name: "Genie Lamp", models: ["Wish", "Brass", "Smoke"], maxId: 1200, tier: "common" },
+  { slug: "victorymedal", name: "Victory Medal", models: ["Champion", "Silver", "Gold"], maxId: 1500, tier: "common" },
+  { slug: "luckylocket", name: "Lucky Locket", models: ["Clover", "Gold", "Noir"], maxId: 1500, tier: "common" },
+  { slug: "moneypot", name: "Money Pot", models: ["Jackpot", "Coins", "Black Gold"], maxId: 1500, tier: "common" },
+  { slug: "stellarrocket", name: "Stellar Rocket", models: ["Orbit", "Boost", "Cosmic"], maxId: 1500, tier: "common" },
+
+  // Mid
+  { slug: "preciouspeach", name: "Precious Peach", models: ["Cherry Secret", "Sunrise", "Velvet"], maxId: 1200, tier: "mid" },
+  { slug: "signetring", name: "Signet Ring", models: ["Obsidian", "Royal", "Silver"], maxId: 1000, tier: "mid" },
+  { slug: "eternalrose", name: "Eternal Rose", models: ["Crimson", "Black Petal", "Frost"], maxId: 1000, tier: "mid" },
+  { slug: "perfumebottle", name: "Perfume Bottle", models: ["Noir", "Bloom", "Amber"], maxId: 1000, tier: "mid" },
+  { slug: "heroichelmet", name: "Heroic Helmet", models: ["Knight", "Bronze", "Chrome"], maxId: 1000, tier: "mid" },
+  { slug: "lightsword", name: "Light Sword", models: ["Plasma", "Cyan", "Crimson"], maxId: 1000, tier: "mid" },
+  { slug: "astralshard", name: "Astral Shard", models: ["Cosmic", "Violet", "Crystal"], maxId: 800, tier: "mid" },
+  { slug: "resistancedog", name: "Resistance Dog", models: ["Hero", "Patch", "Night Watch"], maxId: 1200, tier: "mid" },
+  { slug: "mythmask", name: "Myth Mask", models: ["Oracle", "Jade", "Fire"], maxId: 1200, tier: "mid" },
+  { slug: "snoopdogg", name: "Snoop Dogg", models: ["Westside", "Gold Chain", "Chill"], maxId: 1000, tier: "mid" },
+
+  // Rare / expensive — rarely
+  { slug: "durovscap", name: "Durov’s Cap", models: ["Classic", "Night Shift", "Golden Peak"], maxId: 600, tier: "rare" },
+  { slug: "plushpepe", name: "Plush Pepe", models: ["Chill", "Rare", "Gold Foil"], maxId: 600, tier: "rare" },
+  { slug: "diamondring", name: "Diamond Ring", models: ["Brilliant", "Ice Cut", "Noir"], maxId: 800, tier: "rare" },
+  { slug: "swisswatch", name: "Swiss Watch", models: ["Chrono", "Midnight", "Gold"], maxId: 600, tier: "rare" },
 ];
+
+const BY_TIER: Record<GiftTier, GiftCollection[]> = {
+  common: GIFT_COLLECTIONS.filter((c) => c.tier === "common"),
+  mid: GIFT_COLLECTIONS.filter((c) => c.tier === "mid"),
+  rare: GIFT_COLLECTIONS.filter((c) => c.tier === "rare"),
+};
 
 const NAMES = [
   "Alex", "Mira", "Nik", "Lana", "Leo", "Katya", "Dima", "Sasha", "Ira", "Max",
@@ -101,6 +116,13 @@ function randInt(min: number, max: number) {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 
+function pickTier(): GiftTier {
+  const r = Math.random();
+  if (r < 0.82) return "common";
+  if (r < 0.96) return "mid";
+  return "rare";
+}
+
 export type LiveWinKind = "gift" | "stars" | "ton";
 
 export type LiveWin = {
@@ -113,7 +135,6 @@ export type LiveWin = {
   subtitle?: string;
   nft?: boolean;
   nftId?: number;
-  /** Fragment / CDN image for gifts */
   imageUrl?: string;
   thumbUrl?: string;
 };
@@ -121,11 +142,70 @@ export type LiveWin = {
 let winSeq = 0;
 
 export function giftImageUrl(slug: string, nftId: number) {
-  return `https://nft.fragment.com/gift/${slug}-${nftId}.medium.jpg`;
+  return `https://nft.fragment.com/gift/${slug}-${nftId}.small.jpg`;
 }
 
 export function giftThumbUrl(slug: string) {
   return `https://fragment.com/file/gifts/${slug}/thumb.webp`;
+}
+
+export function preloadImage(url: string, timeoutMs = 1800): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof Image === "undefined") {
+      resolve(url);
+      return;
+    }
+    const img = new Image();
+    const timer = window.setTimeout(() => {
+      img.src = "";
+      reject(new Error("timeout"));
+    }, timeoutMs);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(url);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      reject(new Error("load_failed"));
+    };
+    img.decoding = "async";
+    img.src = url;
+  });
+}
+
+export async function createReadyLiveWin(): Promise<LiveWin> {
+  const win = createRandomLiveWin();
+  if (win.kind !== "gift" || !win.imageUrl) return win;
+
+  try {
+    await preloadImage(win.imageUrl, 1600);
+    return win;
+  } catch {
+    if (win.thumbUrl) {
+      try {
+        await preloadImage(win.thumbUrl, 1200);
+        return { ...win, imageUrl: win.thumbUrl };
+      } catch {
+        /* fall through */
+      }
+    }
+    // Skip broken gift — fall back to a medium Stars drop so the rail never shows empty cards
+    return createStarsWin(win.player);
+  }
+}
+
+function createStarsWin(player: string): LiveWin {
+  winSeq += 1;
+  const amount = pick([3, 5, 7, 8, 10, 12, 15]);
+  return {
+    id: `w-${winSeq}-${Date.now()}`,
+    kind: "stars",
+    player,
+    bg: "linear-gradient(145deg,#ffd54f,#ff8a00)",
+    tone: "color",
+    title: `+${amount}`,
+    subtitle: "Stars",
+  };
 }
 
 export function createRandomLiveWin(): LiveWin {
@@ -133,10 +213,13 @@ export function createRandomLiveWin(): LiveWin {
   const roll = Math.random();
   const player = pick(NAMES);
 
-  if (roll < 0.68) {
-    const collection = pick(GIFT_COLLECTIONS);
+  // ~72% gifts (mostly cheap), ~18% stars, ~10% ton — medium amounts
+  if (roll < 0.72) {
+    const tier = pickTier();
+    const pool = BY_TIER[tier];
+    const collection = pick(pool.length ? pool : BY_TIER.common);
     const model = pick(collection.models);
-    const preferBlack = Math.random() < 0.4;
+    const preferBlack = Math.random() < 0.38;
     const backdrops = GIFT_BACKDROPS.filter((b) => (preferBlack ? b.tone === "black" : b.tone === "color"));
     const backdrop = pick(backdrops.length ? backdrops : GIFT_BACKDROPS);
     const nftId = randInt(1, collection.maxId);
@@ -155,20 +238,11 @@ export function createRandomLiveWin(): LiveWin {
     };
   }
 
-  if (roll < 0.86) {
-    const amount = pick([1, 2, 3, 5, 7, 10, 15, 25]);
-    return {
-      id: `w-${winSeq}-${Date.now()}`,
-      kind: "stars",
-      player,
-      bg: "linear-gradient(145deg,#ffd54f,#ff8a00)",
-      tone: "color",
-      title: `+${amount}`,
-      subtitle: "Stars",
-    };
+  if (roll < 0.9) {
+    return createStarsWin(player);
   }
 
-  const ton = pick([0.01, 0.02, 0.05, 0.1, 0.15, 0.25, 0.5, 1]);
+  const ton = pick([0.05, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25]);
   return {
     id: `w-${winSeq}-${Date.now()}`,
     kind: "ton",
@@ -180,6 +254,13 @@ export function createRandomLiveWin(): LiveWin {
   };
 }
 
-export function seedLiveWins(count = 10): LiveWin[] {
-  return Array.from({ length: count }, () => createRandomLiveWin());
+export function seedLiveWins(count = 8): LiveWin[] {
+  // First paint uses collection thumbs (tiny / cached) so cards aren't empty
+  return Array.from({ length: count }, () => {
+    const win = createRandomLiveWin();
+    if (win.kind === "gift" && win.thumbUrl) {
+      return { ...win, imageUrl: win.thumbUrl };
+    }
+    return win;
+  });
 }
