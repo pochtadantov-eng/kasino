@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createRandomLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGifts";
+import { createReadyLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGifts";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
-const MAX_ITEMS = 18;
+const MAX_ITEMS = 16;
 /** Tile width + gap — must match CSS (.live-win width 76 + gap 10) */
 const STEP_PX = 86;
 
@@ -15,7 +15,7 @@ export function LiveWinsRail({
   inTelegram: boolean;
   demo: boolean;
 }) {
-  const [wins, setWins] = useState<LiveWin[]>(() => seedLiveWins(10));
+  const [wins, setWins] = useState<LiveWin[]>(() => seedLiveWins(8));
   const [shift, setShift] = useState(0);
   const [animate, setAnimate] = useState(false);
   const busyRef = useRef(false);
@@ -24,19 +24,21 @@ export function LiveWinsRail({
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
 
-    function pushOne() {
-      if (!alive || busyRef.current) {
-        timer = setTimeout(pushOne, 80);
+    async function pushOne() {
+      if (!alive) return;
+      if (busyRef.current) {
+        timer = setTimeout(() => void pushOne(), 100);
         return;
       }
-      busyRef.current = true;
 
-      // 1) Insert left while holding the track shifted left by one tile (no transition)
+      const win = await createReadyLiveWin();
+      if (!alive) return;
+
+      busyRef.current = true;
       setAnimate(false);
       setShift(-STEP_PX);
-      setWins((prev) => [createRandomLiveWin(), ...prev].slice(0, MAX_ITEMS));
+      setWins((prev) => [win, ...prev].slice(0, MAX_ITEMS));
 
-      // 2) Next frame: animate shift to 0 → history slides one cube to the right
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (!alive) return;
@@ -49,12 +51,11 @@ export function LiveWinsRail({
         busyRef.current = false;
       }, 220);
 
-      // Several operations per second
-      const delay = 280 + Math.random() * 320;
-      timer = setTimeout(pushOne, delay);
+      const delay = 400 + Math.random() * 300;
+      timer = setTimeout(() => void pushOne(), delay);
     }
 
-    timer = setTimeout(pushOne, 400);
+    timer = setTimeout(() => void pushOne(), 300);
     return () => {
       alive = false;
       clearTimeout(timer);
@@ -92,7 +93,7 @@ function LiveWinTile({ win }: { win: LiveWin }) {
 
   useEffect(() => {
     setSrc(win.imageUrl ?? "");
-  }, [win.imageUrl]);
+  }, [win.imageUrl, win.id]);
 
   return (
     <div
@@ -109,7 +110,7 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             src={src}
             alt=""
             className="live-win-img"
-            loading="lazy"
+            loading="eager"
             decoding="async"
             onError={() => {
               if (win.thumbUrl && src !== win.thumbUrl) setSrc(win.thumbUrl);
