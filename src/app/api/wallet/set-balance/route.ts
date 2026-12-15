@@ -15,7 +15,13 @@ export async function POST(request: Request) {
     pin?: string;
   } | null;
 
-  if (!isOperator(auth.player.telegramId, adminPinFromRequest(request, body?.pin))) {
+  if (
+    !isOperator({
+      telegramId: auth.player.telegramId,
+      pin: adminPinFromRequest(request, body?.pin),
+      demo: auth.demo,
+    })
+  ) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 

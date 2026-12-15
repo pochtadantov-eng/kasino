@@ -6,10 +6,15 @@ export async function GET() {
   const rate = await getStarsTonRate();
   const auth = await requirePlayer();
   const isAdmin = auth.ok && isAdminTelegramId(auth.player.telegramId);
+  const pinGate =
+    auth.ok &&
+    adminPinConfigured() &&
+    !auth.demo &&
+    auth.player.telegramId != null;
   return Response.json({
     rate,
-    canSetBalance: isAdmin || adminPinConfigured(),
+    canSetBalance: isAdmin || pinGate,
     isAdmin,
-    adminPinGate: adminPinConfigured(),
+    adminPinGate: pinGate,
   });
 }

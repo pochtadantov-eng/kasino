@@ -1044,7 +1044,15 @@ function InventoryScreen({
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        setPinError(data.error === "bad_pin" ? "Неверный PIN" : "Не удалось войти");
+        setPinError(
+          data.error === "bad_pin"
+            ? "Неверный PIN"
+            : data.error === "locked"
+              ? "Слишком много попыток — подождите"
+              : data.error === "forbidden"
+                ? "Только из Telegram-аккаунта"
+                : "Не удалось войти",
+        );
         return;
       }
       onAdminPin(pinInput.trim());

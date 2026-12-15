@@ -26,13 +26,19 @@ export function isValidAdminPin(pin: string | null | undefined): boolean {
   return pin.trim() === expected;
 }
 
-/** Telegram ID allowlist, or a matching ADMIN_PIN (header / body). */
-export function isOperator(
-  telegramId: number | null | undefined,
-  pin?: string | null,
-): boolean {
-  if (isAdminTelegramId(telegramId)) return true;
-  return isValidAdminPin(pin);
+/**
+ * Telegram ID allowlist always works.
+ * ADMIN_PIN is only accepted for signed-in (non-demo) Telegram players.
+ */
+export function isOperator(opts: {
+  telegramId: number | null | undefined;
+  pin?: string | null;
+  demo?: boolean;
+}): boolean {
+  if (isAdminTelegramId(opts.telegramId)) return true;
+  if (opts.demo) return false;
+  if (opts.telegramId == null || !Number.isFinite(opts.telegramId)) return false;
+  return isValidAdminPin(opts.pin);
 }
 
 export function adminPinFromRequest(request: Request, bodyPin?: string | null): string | null {
