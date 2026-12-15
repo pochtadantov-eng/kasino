@@ -416,8 +416,19 @@ body {
   display: grid;
   place-items: center;
   will-change: left, bottom, transform;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35));
   z-index: 2;
+  width: 56px;
+  height: 56px;
+}
+
+.rocket-art {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
 }
 
 .rocket-ship.is-boom {
@@ -427,18 +438,6 @@ body {
 .rocket-ship.is-gone {
   opacity: 0;
   pointer-events: none;
-}
-
-.rocket-flame {
-  position: absolute;
-  bottom: -8px;
-  left: 50%;
-  width: 10px;
-  height: 16px;
-  transform: translateX(-50%);
-  border-radius: 50% 50% 40% 40%;
-  background: radial-gradient(circle at 50% 20%, #fff59d, #ff6d00 70%);
-  animation: rocket-flame 0.18s ease-in-out infinite alternate;
 }
 
 .rocket-boom {
