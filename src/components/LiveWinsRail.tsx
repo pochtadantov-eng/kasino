@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createRandomLiveWin, seedLiveWins, type LiveWin } from "@/lib/telegramGifts";
+import { StarIcon, TonIcon } from "@/components/TonIcon";
 
-const MAX_ITEMS = 28;
+const MAX_ITEMS = 18;
+/** Tile width + gap — must match CSS (.live-win width 76 + gap 10) */
+const STEP_PX = 86;
 
 export function LiveWinsRail({
   inTelegram,
@@ -12,61 +15,51 @@ export function LiveWinsRail({
   inTelegram: boolean;
   demo: boolean;
 }) {
-  const [wins, setWins] = useState<LiveWin[]>(() => seedLiveWins(14));
-  const trackRef = useRef<HTMLDivElement>(null);
-  const offsetRef = useRef(0);
+  const [wins, setWins] = useState<LiveWin[]>(() => seedLiveWins(10));
+  const [shift, setShift] = useState(0);
+  const [animate, setAnimate] = useState(false);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
 
-    function schedule() {
-      const delay = 900 + Math.random() * 1600;
-      timer = setTimeout(() => {
-        if (!alive) return;
-        setWins((prev) => {
-          const next = [...prev, createRandomLiveWin()];
-          return next.slice(-MAX_ITEMS);
+    function pushOne() {
+      if (!alive || busyRef.current) {
+        timer = setTimeout(pushOne, 80);
+        return;
+      }
+      busyRef.current = true;
+
+      // 1) Insert left while holding the track shifted left by one tile (no transition)
+      setAnimate(false);
+      setShift(-STEP_PX);
+      setWins((prev) => [createRandomLiveWin(), ...prev].slice(0, MAX_ITEMS));
+
+      // 2) Next frame: animate shift to 0 → history slides one cube to the right
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (!alive) return;
+          setAnimate(true);
+          setShift(0);
         });
-        schedule();
-      }, delay);
+      });
+
+      window.setTimeout(() => {
+        busyRef.current = false;
+      }, 220);
+
+      // Several operations per second
+      const delay = 280 + Math.random() * 320;
+      timer = setTimeout(pushOne, delay);
     }
 
-    schedule();
+    timer = setTimeout(pushOne, 400);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
   }, []);
-
-  // Marquee: strip drifts left so cards travel right-to-left; new wins append at the end.
-  useEffect(() => {
-    let raf = 0;
-    let last = performance.now();
-    const speed = 36; // px/sec
-
-    function tick(now: number) {
-      const track = trackRef.current;
-      if (!track) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      offsetRef.current += speed * dt;
-      const width = track.scrollWidth / 2;
-      if (width > 0 && offsetRef.current >= width) {
-        offsetRef.current -= width;
-      }
-      track.style.transform = `translate3d(${-offsetRef.current}px,0,0)`;
-      raf = requestAnimationFrame(tick);
-    }
-
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  const strip = [...wins, ...wins];
 
   return (
     <div className="live-block">
@@ -81,9 +74,12 @@ export function LiveWinsRail({
       </div>
 
       <div className="live-rail" aria-label="Лента выигрышей" aria-live="polite">
-        <div className="live-rail-track" ref={trackRef}>
-          {strip.map((win, i) => (
-            <LiveWinTile key={`${win.id}-${i}`} win={win} />
+        <div
+          className={`live-rail-track ${animate ? "is-animating" : ""}`}
+          style={{ transform: `translate3d(${shift}px,0,0)` }}
+        >
+          {wins.map((win) => (
+            <LiveWinTile key={win.id} win={win} />
           ))}
         </div>
       </div>
@@ -92,18 +88,41 @@ export function LiveWinsRail({
 }
 
 function LiveWinTile({ win }: { win: LiveWin }) {
+  const [src, setSrc] = useState(win.imageUrl ?? "");
+
+  useEffect(() => {
+    setSrc(win.imageUrl ?? "");
+  }, [win.imageUrl]);
+
   return (
     <div
-      className={`live-win ${win.tone === "black" ? "live-win-black" : ""}`}
+      className={`live-win ${win.tone === "black" ? "live-win-black" : ""} live-win-${win.kind}`}
       style={{ background: win.bg }}
       title={`${win.player}: ${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
       {win.nft ? <span className="live-nft">NFT</span> : null}
-      <span className="live-win-emoji" aria-hidden>
-        {win.emoji}
-      </span>
+
+      <div className="live-win-media">
+        {win.kind === "gift" && src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt=""
+            className="live-win-img"
+            loading="lazy"
+            decoding="async"
+            onError={() => {
+              if (win.thumbUrl && src !== win.thumbUrl) setSrc(win.thumbUrl);
+            }}
+          />
+        ) : win.kind === "ton" ? (
+          <TonIcon size={34} />
+        ) : (
+          <StarIcon size={32} />
+        )}
+      </div>
+
       <span className="live-win-title">{win.title}</span>
-      {win.subtitle ? <span className="live-win-sub">{win.subtitle}</span> : null}
       {win.nft && win.nftId != null ? (
         <span className="live-win-id">#{win.nftId}</span>
       ) : (

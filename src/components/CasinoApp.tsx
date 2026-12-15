@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
+import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId = "home" | "play" | "wallet" | "rating" | "inventory" | "giveaways";
@@ -324,10 +325,11 @@ export function CasinoApp() {
         <div className="balance-block">
           <div className="balance-label">Ваш баланс</div>
           <div className="balance-row">
-            <span aria-hidden>★</span>
+            <StarIcon size={15} />
             <span>{formatStars(player.wallet.stars)}</span>
             <span className="text-[var(--muted)] text-sm font-medium">/</span>
-            <span className="text-[var(--cyan)] text-sm">{formatTon(player.wallet.ton)} TON</span>
+            <TonIcon size={15} />
+            <span className="text-[var(--cyan)] text-sm">{formatTon(player.wallet.ton)}</span>
           </div>
         </div>
         <button
@@ -715,7 +717,7 @@ function WalletScreen({
           className={`pay-tab ${currency === "ton" ? "active" : ""}`}
           onClick={() => setCurrency("ton")}
         >
-          <span className="connect-wallet-diamond" aria-hidden />
+          <TonIcon size={14} />
           TON
         </button>
         <button
@@ -723,7 +725,7 @@ function WalletScreen({
           className={`pay-tab ${currency === "stars" ? "active" : ""}`}
           onClick={() => setCurrency("stars")}
         >
-          <span aria-hidden>★</span>
+          <StarIcon size={14} />
           Stars
         </button>
       </div>
