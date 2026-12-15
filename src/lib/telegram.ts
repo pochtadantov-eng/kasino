@@ -73,6 +73,7 @@ export async function telegramApi<T = unknown>(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(4000),
   });
   const data = (await res.json()) as { ok: boolean; result?: T; description?: string };
   if (!data.ok) {

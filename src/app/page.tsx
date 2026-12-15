@@ -4,11 +4,8 @@ import { ensureTelegramBotWired } from "@/lib/telegram-ensure";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  // Server-side only: register webhook / menu when secrets exist (not a public API).
-  try {
-    await ensureTelegramBotWired(false);
-  } catch {
-    // Build or missing secrets — ignore.
-  }
+  // Never block Mini App HTML on bot wiring / DB / Telegram API — that caused
+  // hosting timeouts ("The app didn't respond") inside Telegram.
+  void ensureTelegramBotWired(false).catch(() => undefined);
   return <CasinoApp />;
 }
