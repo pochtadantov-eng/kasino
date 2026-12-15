@@ -7,7 +7,13 @@ export async function GET(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
 
-  if (!isOperator(auth.player.telegramId, adminPinFromRequest(request))) {
+  if (
+    !isOperator({
+      telegramId: auth.player.telegramId,
+      pin: adminPinFromRequest(request),
+      demo: auth.demo,
+    })
+  ) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 

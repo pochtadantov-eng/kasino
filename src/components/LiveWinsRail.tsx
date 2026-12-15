@@ -63,13 +63,21 @@ export function LiveWinsRail({
   }, []);
 
   return (
-    <div className="live-block" data-demo={demo || undefined} data-tg={inTelegram || undefined}>
+    <div
+      className="live-block live-block-demo"
+      data-demo={demo || undefined}
+      data-tg={inTelegram || undefined}
+    >
       <div className="live-side" aria-hidden>
-        <span className="live-dot" />
-        <span className="live-side-label">Live</span>
+        <span className="live-dot live-dot-demo" />
+        <span className="live-side-label">Демо</span>
       </div>
 
-      <div className="live-rail" aria-label="Лента выигрышей" aria-live="polite">
+      <div
+        className="live-rail"
+        aria-label="Демонстрационная лента подарков, не реальные ставки и выплаты"
+        aria-live="polite"
+      >
         <div
           className={`live-rail-track ${animate ? "is-animating" : ""}`}
           style={{ transform: `translate3d(${shift}px,0,0)` }}
@@ -79,6 +87,7 @@ export function LiveWinsRail({
           ))}
         </div>
       </div>
+      <p className="live-demo-caption">Пример ленты · не реальные выигрыши</p>
     </div>
   );
 }

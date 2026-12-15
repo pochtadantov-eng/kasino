@@ -16,7 +16,9 @@ export async function GET() {
     {
       player: auth.player,
       isAdmin: isAdminTelegramId(auth.player.telegramId),
-      adminPinGate: adminPinConfigured(),
+      // PIN unlock only for real Telegram sessions (never demo / anonymous).
+      adminPinGate:
+        adminPinConfigured() && !auth.demo && auth.player.telegramId != null,
       payments: {
         stars: live,
         ton: tonOk || !live,

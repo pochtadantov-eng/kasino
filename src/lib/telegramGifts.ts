@@ -103,10 +103,8 @@ const BY_TIER: Record<GiftTier, GiftCollection[]> = {
   rare: GIFT_COLLECTIONS.filter((c) => c.tier === "rare"),
 };
 
-const NAMES = [
-  "Alex", "Mira", "Nik", "Lana", "Leo", "Katya", "Dima", "Sasha", "Ira", "Max",
-  "Tina", "Oleg", "Nadia", "Roma", "Vika", "Artem", "Polina", "Ilya", "Anya", "Gleb",
-];
+/** Anonymous demo labels — not real players. */
+const DEMO_PLAYERS = ["Demo", "Sample", "Пример", "Демо"];
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]!;
@@ -186,7 +184,7 @@ function createEnhancedGiftWin(player?: string): LiveWin {
   return {
     id: `w-${winSeq}-${Date.now()}`,
     kind: "gift",
-    player: player ?? pick(NAMES),
+    player: player ?? pick(DEMO_PLAYERS),
     bg: backdrop.bg,
     tone: "color",
     title: model,
