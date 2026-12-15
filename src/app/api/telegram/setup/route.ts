@@ -20,8 +20,14 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as { webhookBaseUrl?: string } | null;
-  const results = await configureTelegramBot(body?.webhookBaseUrl);
-  return Response.json({ ok: true, results });
+  const { ensureTelegramBotWired } = await import("@/lib/telegram-ensure");
+  // Force re-register webhook + menu (authenticated via webhook secret above).
+  const ensured = await ensureTelegramBotWired(true);
+  const results =
+    ensured.ok && "results" in ensured && ensured.results
+      ? ensured.results
+      : await configureTelegramBot(body?.webhookBaseUrl);
+  return Response.json({ ok: true, results, ensured });
 }
 
 export async function GET(request: Request) {

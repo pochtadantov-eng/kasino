@@ -81,9 +81,6 @@ export function CasinoApp() {
           }
         }
 
-        // Register Telegram webhook + Mini App menu when secrets are present.
-        void fetch("/api/telegram/ensure", { method: "POST" });
-
         const me = await fetch("/api/me");
         if (me.ok) {
           const data = await me.json();
@@ -95,13 +92,23 @@ export function CasinoApp() {
         }
 
         const demo = await fetch("/api/auth/demo", { method: "POST" });
-        if (!demo.ok) throw new Error("Не удалось создать демо-сессию");
-        const demoData = await demo.json();
-        const me2 = await fetch("/api/me");
-        const pay = me2.ok ? await me2.json() : null;
+        if (demo.ok) {
+          const demoData = await demo.json();
+          const me2 = await fetch("/api/me");
+          const pay = me2.ok ? await me2.json() : null;
+          if (!cancelled) {
+            setPlayer(demoData.player);
+            setPayments(pay?.payments ?? { stars: false, ton: true, demoMode: true });
+          }
+          return;
+        }
+
         if (!cancelled) {
-          setPlayer(demoData.player);
-          setPayments(pay?.payments ?? { stars: false, ton: true, demoMode: true });
+          setBootError(
+            tg?.initData
+              ? "Не удалось войти через Telegram"
+              : "Откройте Kasino из Telegram-бота — браузерный демо-режим выключен",
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -459,20 +466,24 @@ export function CasinoApp() {
             <p className="mt-2 text-sm text-[var(--muted)]">
               {currency === "stars" && payments?.stars
                 ? "Оплата через Telegram Stars."
-                : "Пока демо-зачисление. Подключите TELEGRAM_BOT_TOKEN для реальных Stars; TON Connect можно добавить следующим шагом."}
+                : currency === "ton" && !payments?.ton
+                  ? "Пополнение TON пока недоступно — скоро через TON Connect."
+                  : "Демо-зачисление для теста."}
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {(currency === "stars" ? [10, 50, 100, 250] : [0.5, 1, 2, 5]).map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  className="btn btn-ghost px-3 py-2 text-sm"
-                  onClick={() => void deposit(amount)}
-                >
-                  +{currency === "stars" ? `${amount} ★` : `${amount} TON`}
-                </button>
-              ))}
-            </div>
+            {currency === "ton" && !payments?.ton ? null : (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {(currency === "stars" ? [10, 50, 100, 250] : [0.5, 1, 2, 5]).map((amount) => (
+                  <button
+                    key={amount}
+                    type="button"
+                    className="btn btn-ghost px-3 py-2 text-sm"
+                    onClick={() => void deposit(amount)}
+                  >
+                    +{currency === "stars" ? `${amount} ★` : `${amount} TON`}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : null}
