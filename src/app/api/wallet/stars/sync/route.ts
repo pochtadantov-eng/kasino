@@ -2,18 +2,7 @@ import { requirePlayer } from "@/lib/auth";
 import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
-import { telegramApi } from "@/lib/telegram";
-
-type StarTransaction = {
-  id: string;
-  amount: number;
-  date: number;
-  source?: {
-    type?: string;
-    user?: { id?: number };
-    invoice_payload?: string;
-  };
-};
+import { findVerifiedStarTransaction } from "@/lib/starPayments";
 
 /**
  * After Mini App openInvoice reports "paid", claim the pending invoice
@@ -59,20 +48,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "bad_invoice_status" }, { status: 400 });
   }
 
-  const txRes = await telegramApi<{ transactions?: StarTransaction[] }>("getStarTransactions", {
-    offset: 0,
-    limit: 100,
-  });
-  if (!txRes.ok) {
-    return Response.json({ error: txRes.description, pending: true }, { status: 502 });
-  }
-
-  const match = (txRes.result.transactions || []).find((tx) => {
-    const src = tx.source;
-    if (!src || src.type !== "user") return false;
-    if (src.invoice_payload !== invoiceId) return false;
-    if (Number(src.user?.id) !== Number(auth.player.telegramId)) return false;
-    return Number(tx.amount) === Number(invoice.amount);
+  const match = await findVerifiedStarTransaction({
+    invoicePayload: invoiceId,
+    payerTelegramId: auth.player.telegramId,
+    amount: Number(invoice.amount),
   });
 
   if (!match) {

@@ -1,6 +1,7 @@
 import { creditBalance } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { handleBotMessage, type TelegramUpdate } from "@/lib/bot";
+import { findVerifiedStarTransaction } from "@/lib/starPayments";
 import {
   botToken,
   telegramApi,
@@ -9,8 +10,9 @@ import {
 } from "@/lib/telegram";
 
 export async function POST(request: Request) {
-  if (botToken() !== "" && !webhookSecretConfigured()) {
-    return Response.json({ error: "webhook_secret_required" }, { status: 503 });
+  // Stars/webhook handling requires both bot token and a configured secret.
+  if (!botToken() || !webhookSecretConfigured()) {
+    return Response.json({ error: "webhook_not_configured" }, { status: 503 });
   }
 
   if (
@@ -67,7 +69,19 @@ export async function POST(request: Request) {
       return Response.json({ ok: true });
     }
 
-    // Claim only if the paying Telegram user owns this invoice.
+    // Do not trust payment JSON alone: confirm the Star transaction with Telegram.
+    const verified = await findVerifiedStarTransaction({
+      invoicePayload: payment.invoice_payload,
+      payerTelegramId: payerId,
+      amount: payment.total_amount,
+      chargeId,
+    });
+    if (!verified) {
+      // Client sync can still claim once getStarTransactions shows the charge.
+      return Response.json({ ok: true });
+    }
+
+    // Claim only if the paying Telegram user owns this pending invoice.
     const claimed = await sql<{
       id: string;
       player_id: string;
@@ -80,13 +94,14 @@ export async function POST(request: Request) {
          and amount = $3
          and telegram_user_id = $4
        returning id, player_id, amount`,
-      [payment.invoice_payload, chargeId, payment.total_amount, payerId],
+      [payment.invoice_payload, verified.id, payment.total_amount, payerId],
     );
     const invoice = claimed[0];
     if (invoice) {
       await creditBalance(invoice.player_id, "stars", Number(invoice.amount), "stars_payment", {
-        chargeId,
+        chargeId: verified.id,
         payerId,
+        via: "webhook",
       });
     }
     return Response.json({ ok: true });
