@@ -1,4 +1,4 @@
-import { isAdminTelegramId } from "@/lib/admin";
+import { adminPinFromRequest, isOperator } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { getPlayer, setBalances, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
@@ -7,7 +7,15 @@ export async function POST(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
 
-  if (!isAdminTelegramId(auth.player.telegramId)) {
+  const body = (await request.json().catch(() => null)) as {
+    playerId?: string;
+    telegramId?: number;
+    stars?: number;
+    ton?: number;
+    pin?: string;
+  } | null;
+
+  if (!isOperator(auth.player.telegramId, adminPinFromRequest(request, body?.pin))) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
@@ -18,13 +26,6 @@ export async function POST(request: Request) {
       { status: 429, headers: { "retry-after": String(limited.retryAfterSec) } },
     );
   }
-
-  const body = (await request.json().catch(() => null)) as {
-    playerId?: string;
-    telegramId?: number;
-    stars?: number;
-    ton?: number;
-  } | null;
 
   const stars =
     body?.stars != null && Number.isFinite(Number(body.stars)) ? Number(body.stars) : undefined;

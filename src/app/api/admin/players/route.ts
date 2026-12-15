@@ -1,13 +1,13 @@
-import { isAdminTelegramId } from "@/lib/admin";
+import { adminPinFromRequest, isOperator } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { listPlayersForAdmin, ONLINE_WINDOW_MS } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
 
-  if (!isAdminTelegramId(auth.player.telegramId)) {
+  if (!isOperator(auth.player.telegramId, adminPinFromRequest(request))) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
