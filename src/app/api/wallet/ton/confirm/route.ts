@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     amount: string;
     memo: string;
     status: string;
+    tx_hash: string | null;
   }>("select * from ton_deposits where id = $1", [depositId]);
   const deposit = rows[0];
   if (!deposit) return Response.json({ error: "not_found" }, { status: 404 });
@@ -53,16 +54,37 @@ export async function POST(request: Request) {
     return Response.json({ pending: true, reason: found.reason });
   }
 
-  const claimed = await sql<{ id: string; amount: string }>(
-    `update ton_deposits
-     set status = 'credited',
-         tx_hash = $2,
-         from_address = $3,
-         credited_at = now()
-     where id = $1 and status = 'pending'
-     returning id, amount`,
-    [depositId, found.txHash, found.from],
+  // Reject if this chain tx already credited another deposit
+  const reused = await sql<{ id: string }>(
+    `select id from ton_deposits
+     where tx_hash = $1 and id <> $2 and status = 'credited'
+     limit 1`,
+    [found.txHash, depositId],
   );
+  if (reused[0]) {
+    return Response.json({ error: "tx_already_used" }, { status: 409 });
+  }
+
+  let claimed: { id: string; amount: string }[];
+  try {
+    claimed = await sql<{ id: string; amount: string }>(
+      `update ton_deposits
+       set status = 'credited',
+           tx_hash = $2,
+           from_address = $3,
+           credited_at = now()
+       where id = $1 and status = 'pending'
+         and not exists (
+           select 1 from ton_deposits d2
+           where d2.tx_hash = $2 and d2.id <> $1
+         )
+       returning id, amount`,
+      [depositId, found.txHash, found.from],
+    );
+  } catch {
+    return Response.json({ error: "tx_already_used" }, { status: 409 });
+  }
+
   if (!claimed[0]) {
     const player = await sql("select * from players where id = $1", [auth.player.id]);
     return Response.json({
