@@ -199,21 +199,6 @@ body {
   color: #fff;
 }
 
-.live-dot-demo {
-  background: #a78bfa;
-  box-shadow: 0 0 10px rgba(167, 139, 250, 0.75);
-  animation: none;
-}
-
-.live-demo-caption {
-  flex: 1 0 100%;
-  margin: -2px 12px 0 30px;
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-}
-
 @keyframes live-pulse {
   0%,
   100% {
