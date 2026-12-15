@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Currency, SessionPlayer } from "@/lib/types";
 
 type GameId = "slots" | "roulette" | "dice";
+type TabId = "home" | "play" | "wallet" | "rating" | "invite";
 type Payments = { stars: boolean; ton: boolean; demoMode: boolean };
 
 declare global {
@@ -13,10 +14,11 @@ declare global {
         ready: () => void;
         expand: () => void;
         initData: string;
-        initDataUnsafe?: { user?: { first_name?: string; username?: string } };
+        initDataUnsafe?: {
+          user?: { first_name?: string; username?: string; photo_url?: string };
+        };
         openInvoice?: (url: string, cb?: (status: string) => void) => void;
         HapticFeedback?: { impactOccurred: (style: string) => void };
-        themeParams?: Record<string, string>;
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
       };
@@ -27,16 +29,27 @@ declare global {
 const STAKE_STARS = [1, 5, 10, 25, 50];
 const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
 
+const LIVE_TILES = [
+  { emoji: "🚀", bg: "linear-gradient(145deg,#4fc3f7,#1a6cff)" },
+  { emoji: "⭐", bg: "linear-gradient(145deg,#ffd54f,#ff8a00)" },
+  { emoji: "🎰", bg: "linear-gradient(145deg,#b388ff,#7c5cff)" },
+  { emoji: "🎲", bg: "linear-gradient(145deg,#69f0ae,#00c853)" },
+  { emoji: "💎", bg: "linear-gradient(145deg,#80d8ff,#2979ff)" },
+  { emoji: "🔥", bg: "linear-gradient(145deg,#ff8a80,#ff1744)" },
+  { emoji: "🌙", bg: "linear-gradient(145deg,#ce93d8,#7b1fa2)" },
+];
+
 export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>("home");
   const [game, setGame] = useState<GameId>("slots");
   const [currency, setCurrency] = useState<Currency>("stars");
   const [stake, setStake] = useState(5);
   const [pending, startTransition] = useTransition();
-  const [status, setStatus] = useState<string>("");
-  const [slotsReels, setSlotsReels] = useState<string[]>(["✦", "★", "◆"]);
+  const [status, setStatus] = useState("");
+  const [slotsReels, setSlotsReels] = useState(["✦", "★", "◆"]);
   const [spinning, setSpinning] = useState(false);
   const [rouletteNumber, setRouletteNumber] = useState<number | null>(null);
   const [rouletteBet, setRouletteBet] = useState<"red" | "black" | "even" | "odd">("red");
@@ -65,8 +78,8 @@ export function CasinoApp() {
           if (!cancelled) setInTelegram(true);
           tg.ready();
           tg.expand();
-          tg.setHeaderColor?.("#07080c");
-          tg.setBackgroundColor?.("#07080c");
+          tg.setHeaderColor?.("#0a0a0c");
+          tg.setBackgroundColor?.("#0a0a0c");
         }
 
         if (tg?.initData) {
@@ -107,7 +120,7 @@ export function CasinoApp() {
           setBootError(
             tg?.initData
               ? "Не удалось войти через Telegram"
-              : "Откройте Kasino из Telegram-бота — браузерный демо-режим выключен",
+              : "Откройте Kasino из Telegram-бота",
           );
         }
       } catch (error) {
@@ -127,15 +140,20 @@ export function CasinoApp() {
     setStatus("");
   }, [currency]);
 
-  const balanceLabel = useMemo(() => {
-    if (!player) return "";
-    return currency === "stars"
-      ? `${formatStars(player.wallet.stars)} ★`
-      : `${formatTon(player.wallet.ton)} TON`;
-  }, [player, currency]);
+  const initials = useMemo(() => {
+    const name = player?.displayName || "K";
+    return name.slice(0, 1).toUpperCase();
+  }, [player]);
 
   function haptic() {
     window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
+  }
+
+  function openGame(id: GameId) {
+    haptic();
+    setGame(id);
+    setTab("play");
+    setStatus("");
   }
 
   function play() {
@@ -158,7 +176,13 @@ export function CasinoApp() {
       const data = await res.json();
       setSpinning(false);
       if (!res.ok) {
-        setStatus(data.error === "insufficient_balance" ? "Недостаточно средств" : "Ставка не прошла");
+        setStatus(
+          data.error === "insufficient_balance"
+            ? "Недостаточно средств"
+            : data.error === "rate_limited"
+              ? "Слишком быстро — подождите"
+              : "Ставка не прошла",
+        );
         return;
       }
       setPlayer(data.player);
@@ -166,7 +190,7 @@ export function CasinoApp() {
         setSlotsReels(data.result.reels);
         setStatus(
           data.result.payout > 0
-            ? `Выигрыш ×${data.result.multiplier}: +${formatAmount(data.result.payout, currency)}`
+            ? `Выигрыш ×${data.result.multiplier}`
             : "Пусто — крутите ещё",
         );
       } else if (game === "roulette") {
@@ -179,15 +203,15 @@ export function CasinoApp() {
               : "зеро";
         setStatus(
           data.result.payout > 0
-            ? `Выпало ${data.result.number} (${colorRu}) — выигрыш +${formatAmount(data.result.payout, currency)}`
-            : `Выпало ${data.result.number} (${colorRu})`,
+            ? `${data.result.number} (${colorRu}) · +${formatAmount(data.result.payout, currency)}`
+            : `${data.result.number} (${colorRu})`,
         );
       } else {
         setDiceRoll(data.result.roll);
         setStatus(
           data.result.payout > 0
-            ? `Кости: ${data.result.roll} — выигрыш +${formatAmount(data.result.payout, currency)}`
-            : `Кости: ${data.result.roll}`,
+            ? `Кости ${data.result.roll} · +${formatAmount(data.result.payout, currency)}`
+            : `Кости ${data.result.roll}`,
         );
       }
     });
@@ -197,7 +221,11 @@ export function CasinoApp() {
     if (!player) return;
     haptic();
     const mode =
-      currency === "stars" && payments?.stars ? "stars_invoice" : currency === "ton" ? "ton_demo" : "demo";
+      currency === "stars" && payments?.stars
+        ? "stars_invoice"
+        : currency === "ton"
+          ? "ton_demo"
+          : "demo";
     const res = await fetch("/api/wallet/deposit", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -205,14 +233,18 @@ export function CasinoApp() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setStatus("Пополнение не удалось");
+      setStatus(
+        data.error === "ton_deposit_unavailable"
+          ? "TON пока недоступен"
+          : "Пополнение не удалось",
+      );
       return;
     }
     if (data.invoiceLink) {
       const tg = window.Telegram?.WebApp;
       if (tg?.openInvoice) {
-        tg.openInvoice(data.invoiceLink, async (status) => {
-          if (status === "paid") {
+        tg.openInvoice(data.invoiceLink, async (st) => {
+          if (st === "paid") {
             const me = await fetch("/api/me");
             if (me.ok) {
               const fresh = await me.json();
@@ -229,254 +261,297 @@ export function CasinoApp() {
     }
     setPlayer(data.player);
     setDepositOpen(false);
-    setStatus(
-      data.sample
-        ? `Демо-пополнение: +${formatAmount(amount, currency)}`
-        : `Пополнено: +${formatAmount(amount, currency)}`,
-    );
+    setStatus(`+${formatAmount(amount, currency)}`);
   }
 
   if (bootError) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg items-center px-5">
-        <p className="text-[var(--crimson)]">{bootError}</p>
+      <main className="shell flex items-center px-5">
+        <p className="text-[#ff6b8a]">{bootError}</p>
       </main>
     );
   }
 
   if (!player) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg items-center justify-center px-5">
-        <div className="anim-in text-center">
-          <p className="font-[family-name:var(--font-display)] text-4xl gold-text">KASINO</p>
-          <p className="mt-3 text-sm text-[var(--muted)]">Открываем стол…</p>
+      <main className="shell flex items-center justify-center">
+        <div className="fade-up text-center">
+          <p className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-wide">
+            KASINO
+          </p>
+          <p className="mt-2 text-sm text-[var(--muted)]">Загружаем стол…</p>
         </div>
       </main>
     );
   }
 
   return (
-    <main className="relative mx-auto min-h-screen max-w-lg overflow-hidden px-4 pb-10 pt-5">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[52vh] opacity-80"
-        style={{
-          background:
-            "radial-gradient(ellipse at 50% 0%, rgba(224,179,90,0.16), transparent 60%), url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23e0b35a' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")",
-        }}
-      />
-
-      <header className="anim-in relative z-10">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-[family-name:var(--font-display)] text-5xl leading-none tracking-[0.04em] gold-text">
-              KASINO
-            </p>
-            <p className="mt-2 max-w-[16rem] text-sm text-[var(--muted)]">
-              {inTelegram
-                ? "Mini App бота — Stars и TON, слоты, рулетка, кости."
-                : "Откройте из Telegram-бота для полного режима. Здесь доступно демо."}
-            </p>
+    <main className="shell">
+      <header className="topbar fade-up">
+        <div className="avatar" aria-hidden>
+          {initials}
+        </div>
+        <div className="balance-block">
+          <div className="balance-label">Ваш баланс</div>
+          <div className="balance-row">
+            <span aria-hidden>★</span>
+            <span>{formatStars(player.wallet.stars)}</span>
+            <span className="text-[var(--muted)] text-sm font-medium">/</span>
+            <span className="text-[var(--cyan)] text-sm">{formatTon(player.wallet.ton)} TON</span>
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost px-3 py-2 text-xs"
-            onClick={() => setDepositOpen(true)}
-          >
-            Пополнить
-          </button>
         </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <span className="chip">
-            <span className="text-[var(--muted)]">Игрок</span>
-            <span>{player.displayName}</span>
-          </span>
-          <span className="chip">
-            <span className="text-[var(--gold)]">{formatStars(player.wallet.stars)} ★</span>
-          </span>
-          <span className="chip">
-            <span className="text-[var(--emerald)]">{formatTon(player.wallet.ton)} TON</span>
-          </span>
-          {player.demo || payments?.demoMode ? (
-            <span className="chip text-[var(--muted)]">демо-баланс</span>
-          ) : null}
-        </div>
+        <button
+          type="button"
+          className="btn btn-purple px-3 py-2 text-sm"
+          onClick={() => {
+            setDepositOpen(true);
+            setTab("wallet");
+          }}
+        >
+          Пополнить
+        </button>
       </header>
 
-      <section className="anim-in relative z-10 mt-7" style={{ animationDelay: "80ms" }}>
-        <div className="flex gap-2">
-          {(
-            [
-              ["slots", "Слоты"],
-              ["roulette", "Рулетка"],
-              ["dice", "Кости"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`btn flex-1 px-3 py-2.5 text-sm ${game === id ? "btn-primary" : "btn-ghost"}`}
-              onClick={() => {
-                setGame(id);
-                setStatus("");
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </section>
+      {tab === "home" ? (
+        <HomeScreen
+          onOpenGame={openGame}
+          demo={Boolean(player.demo || payments?.demoMode)}
+          inTelegram={inTelegram}
+        />
+      ) : null}
 
-      <section
-        className="anim-in felt relative z-10 mt-5 rounded-sm p-4 shadow-[0_20px_60px_rgba(0,0,0,0.35)]"
-        style={{ animationDelay: "140ms" }}
-      >
-        {game === "slots" ? (
-          <div className="flex justify-center gap-3 py-6">
-            {slotsReels.map((symbol, i) => (
-              <div
-                key={`${symbol}-${i}-${spinning}`}
-                className={`flex h-24 w-20 items-center justify-center border border-[var(--line)] bg-[rgba(7,8,12,0.65)] text-4xl ${spinning ? "anim-reel" : ""}`}
-                style={{ animationDelay: `${i * 90}ms` }}
+      {tab === "play" ? (
+        <section className="fade-up px-4 pb-4">
+          <div className="mb-3 flex gap-2">
+            {(
+              [
+                ["slots", "Слоты"],
+                ["roulette", "Рулетка"],
+                ["dice", "Кости"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`btn flex-1 py-2.5 text-sm ${game === id ? "btn-purple" : "btn-soft"}`}
+                onClick={() => {
+                  setGame(id);
+                  setStatus("");
+                }}
               >
-                {symbol}
-              </div>
+                {label}
+              </button>
             ))}
           </div>
-        ) : null}
 
-        {game === "roulette" ? (
-          <div className="py-4">
-            <div
-              className={`mx-auto flex h-28 w-28 items-center justify-center rounded-full border-2 border-[var(--gold)] bg-[rgba(7,8,12,0.7)] font-[family-name:var(--font-display)] text-4xl ${pending ? "anim-pulse" : ""}`}
-            >
-              {rouletteNumber ?? "•"}
+          <div className="felt-board">
+            {game === "slots" ? (
+              <div className="flex justify-center gap-3 py-5">
+                {slotsReels.map((symbol, i) => (
+                  <div
+                    key={`${symbol}-${i}-${spinning}`}
+                    className={`flex h-24 w-[4.5rem] items-center justify-center rounded-2xl border border-[var(--line)] bg-black/35 text-4xl ${spinning ? "anim-reel" : ""}`}
+                    style={{ animationDelay: `${i * 90}ms` }}
+                  >
+                    {symbol}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {game === "roulette" ? (
+              <div className="py-3">
+                <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border-2 border-[var(--purple)] bg-black/40 font-[family-name:var(--font-display)] text-4xl font-bold">
+                  {rouletteNumber ?? "•"}
+                </div>
+                <div className="mt-4 grid grid-cols-4 gap-2">
+                  {(
+                    [
+                      ["red", "Красное"],
+                      ["black", "Чёрное"],
+                      ["even", "Чёт"],
+                      ["odd", "Нечет"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`btn px-2 py-2 text-xs ${rouletteBet === id ? "btn-purple" : "btn-soft"}`}
+                      onClick={() => setRouletteBet(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {game === "dice" ? (
+              <div className="py-3 text-center">
+                <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-2xl border border-[var(--line)] bg-black/40 font-[family-name:var(--font-display)] text-5xl">
+                  {diceRoll ?? "⚅"}
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    className={`btn flex-1 py-2.5 text-sm ${dicePick === "low" ? "btn-purple" : "btn-soft"}`}
+                    onClick={() => setDicePick("low")}
+                  >
+                    1–3 · ×1.92
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn flex-1 py-2.5 text-sm ${dicePick === "high" ? "btn-purple" : "btn-soft"}`}
+                    onClick={() => setDicePick("high")}
+                  >
+                    4–6 · ×1.92
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="mt-4">
+            <div className="seg mb-3">
+              <button
+                type="button"
+                className={currency === "stars" ? "active" : ""}
+                onClick={() => setCurrency("stars")}
+              >
+                Stars
+              </button>
+              <button
+                type="button"
+                className={currency === "ton" ? "active" : ""}
+                onClick={() => setCurrency("ton")}
+              >
+                TON
+              </button>
             </div>
-            <div className="mt-5 grid grid-cols-4 gap-2">
-              {(
-                [
-                  ["red", "Красное"],
-                  ["black", "Чёрное"],
-                  ["even", "Чёт"],
-                  ["odd", "Нечет"],
-                ] as const
-              ).map(([id, label]) => (
+            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-[var(--muted)]">Ставка</p>
+            <div className="flex flex-wrap gap-2">
+              {stakes.map((value) => (
                 <button
-                  key={id}
+                  key={value}
                   type="button"
-                  className={`btn px-2 py-2 text-xs ${rouletteBet === id ? "btn-primary" : "btn-ghost"}`}
-                  onClick={() => setRouletteBet(id)}
+                  className={`btn px-3 py-2 text-sm ${stake === value ? "btn-purple" : "btn-soft"}`}
+                  onClick={() => setStake(value)}
                 >
-                  {label}
+                  {currency === "stars" ? `${value} ★` : `${value} TON`}
                 </button>
               ))}
             </div>
-          </div>
-        ) : null}
-
-        {game === "dice" ? (
-          <div className="py-4 text-center">
-            <div className="mx-auto flex h-28 w-28 items-center justify-center border border-[var(--line)] bg-[rgba(7,8,12,0.7)] font-[family-name:var(--font-display)] text-5xl">
-              {diceRoll ?? "⚅"}
-            </div>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                className={`btn flex-1 py-2.5 text-sm ${dicePick === "low" ? "btn-primary" : "btn-ghost"}`}
-                onClick={() => setDicePick("low")}
-              >
-                1–3 · ×1.92
-              </button>
-              <button
-                type="button"
-                className={`btn flex-1 py-2.5 text-sm ${dicePick === "high" ? "btn-primary" : "btn-ghost"}`}
-                onClick={() => setDicePick("high")}
-              >
-                4–6 · ×1.92
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="anim-in relative z-10 mt-5" style={{ animationDelay: "200ms" }}>
-        <div className="mb-3 flex gap-2">
-          <button
-            type="button"
-            className={`btn flex-1 py-2 text-sm ${currency === "stars" ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setCurrency("stars")}
-          >
-            Stars
-          </button>
-          <button
-            type="button"
-            className={`btn flex-1 py-2 text-sm ${currency === "ton" ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setCurrency("ton")}
-          >
-            TON
-          </button>
-        </div>
-
-        <p className="mb-2 text-xs uppercase tracking-[0.14em] text-[var(--muted)]">
-          Ставка · баланс {balanceLabel}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {stakes.map((value) => (
             <button
-              key={value}
               type="button"
-              className={`btn px-3 py-2 text-sm ${stake === value ? "btn-primary" : "btn-ghost"}`}
-              onClick={() => setStake(value)}
+              className="btn btn-purple mt-4 w-full py-3.5 text-base"
+              disabled={pending}
+              onClick={play}
             >
-              {currency === "stars" ? `${value} ★` : `${value} TON`}
+              {pending ? "Крутим…" : "Сделать ставку"}
             </button>
-          ))}
-        </div>
+            {status ? (
+              <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
+                {status}
+              </p>
+            ) : (
+              <p className="mt-3 text-center text-xs text-[var(--muted)]">
+                Слоты до ×25 · рулетка ×2 · кости ×1.92
+              </p>
+            )}
+          </div>
+        </section>
+      ) : null}
 
-        <button
-          type="button"
-          className="btn btn-primary mt-5 w-full py-3.5 text-base"
-          disabled={pending}
-          onClick={play}
-        >
-          {pending ? "Крутим…" : "Сделать ставку"}
-        </button>
+      {tab === "wallet" ? (
+        <WalletScreen
+          payments={payments}
+          currency={currency}
+          setCurrency={setCurrency}
+          onDeposit={(n) => void deposit(n)}
+        />
+      ) : null}
 
-        {status ? (
-          <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
-            {status}
-          </p>
-        ) : (
-          <p className="mt-3 text-center text-xs text-[var(--muted)]">
-            Слоты до ×25 · рулетка цвет ×2 · кости ×1.92
-          </p>
-        )}
-      </section>
+      {tab === "rating" ? (
+        <Placeholder
+          title="Рейтинг"
+          text="Таблица лидеров появится здесь — топ по выигрышам за сутки."
+        />
+      ) : null}
+
+      {tab === "invite" ? (
+        <Placeholder
+          title="Пригласить"
+          text="Реферальная программа скоро. Пока зовите друзей в бота вручную."
+        />
+      ) : null}
+
+      <nav className="bottom-nav" aria-label="Навигация">
+        {(
+          [
+            ["invite", "👥", "Пригласить"],
+            ["wallet", "💼", "Кошелёк"],
+            ["home", "🏠", "Главная"],
+            ["play", "🎮", "Игры"],
+            ["rating", "🏆", "Рейтинг"],
+          ] as const
+        ).map(([id, ico, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`nav-item ${tab === id ? "active" : ""}`}
+            onClick={() => {
+              haptic();
+              setTab(id);
+              if (id === "wallet") setDepositOpen(false);
+            }}
+          >
+            <span className="nav-ico" aria-hidden>
+              {ico}
+            </span>
+            {label}
+          </button>
+        ))}
+      </nav>
 
       {depositOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/60 p-4 sm:items-center sm:justify-center">
-          <div className="w-full max-w-md border border-[var(--line)] bg-[var(--bg-1)] p-5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="font-[family-name:var(--font-display)] text-2xl gold-text">Пополнение</h2>
-              <button type="button" className="btn btn-ghost px-2 py-1 text-sm" onClick={() => setDepositOpen(false)}>
+        <div className="sheet" role="dialog" aria-modal="true">
+          <div className="sheet-panel fade-up">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold">Пополнение</h2>
+              <button type="button" className="btn btn-soft px-3 py-1.5 text-sm" onClick={() => setDepositOpen(false)}>
                 Закрыть
               </button>
             </div>
-            <p className="mt-2 text-sm text-[var(--muted)]">
+            <div className="seg mb-3">
+              <button
+                type="button"
+                className={currency === "stars" ? "active" : ""}
+                onClick={() => setCurrency("stars")}
+              >
+                Stars
+              </button>
+              <button
+                type="button"
+                className={currency === "ton" ? "active" : ""}
+                onClick={() => setCurrency("ton")}
+              >
+                TON
+              </button>
+            </div>
+            <p className="mb-3 text-sm text-[var(--muted)]">
               {currency === "stars" && payments?.stars
                 ? "Оплата через Telegram Stars."
                 : currency === "ton" && !payments?.ton
-                  ? "Пополнение TON пока недоступно — скоро через TON Connect."
+                  ? "Пополнение TON пока недоступно."
                   : "Демо-зачисление для теста."}
             </p>
             {currency === "ton" && !payments?.ton ? null : (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2">
                 {(currency === "stars" ? [10, 50, 100, 250] : [0.5, 1, 2, 5]).map((amount) => (
                   <button
                     key={amount}
                     type="button"
-                    className="btn btn-ghost px-3 py-2 text-sm"
+                    className="btn btn-soft px-3 py-2 text-sm"
                     onClick={() => void deposit(amount)}
                   >
                     +{currency === "stars" ? `${amount} ★` : `${amount} TON`}
@@ -488,6 +563,232 @@ export function CasinoApp() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+function HomeScreen({
+  onOpenGame,
+  demo,
+  inTelegram,
+}: {
+  onOpenGame: (id: GameId) => void;
+  demo: boolean;
+  inTelegram: boolean;
+}) {
+  return (
+    <div className="fade-up">
+      <div className="flex items-center gap-2 px-4 pb-2">
+        <span className="h-2 w-2 rounded-full bg-[var(--green)] shadow-[0_0_8px_#37d67a]" />
+        <span className="text-sm font-semibold">Live</span>
+        <span className="text-xs text-[var(--muted)]">
+          {inTelegram ? "в Telegram" : "превью"}
+          {demo ? " · демо" : ""}
+        </span>
+      </div>
+
+      <div className="live-rail" aria-label="Лента выигрышей">
+        {LIVE_TILES.map((tile, i) => (
+          <div key={i} className="live-tile" style={{ background: tile.bg }} aria-hidden>
+            {tile.emoji}
+          </div>
+        ))}
+      </div>
+
+      <div className="preview-stack">
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background:
+              "linear-gradient(120deg, #4fc3f7 0%, #1e88e5 45%, #0d47a1 100%)",
+          }}
+          onClick={() => onOpenGame("dice")}
+        >
+          <span className="badge badge-hot">ХИТ</span>
+          <div className="preview-title">РАКЕТКА</div>
+          <div className="preview-sub">Кости high/low · множитель ×1.92</div>
+          <span className="mult-chip" style={{ right: 16, top: 18, animationDelay: "0.2s" }}>
+            x1.92
+          </span>
+          <span className="mult-chip" style={{ right: 88, top: 52, animationDelay: "0.7s" }}>
+            x2.00
+          </span>
+          <span
+            className="orb"
+            style={{
+              right: 14,
+              bottom: 8,
+              width: 56,
+              height: 56,
+              background: "radial-gradient(circle at 30% 30%, #fff59d, #ff9100)",
+              boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
+            }}
+            aria-hidden
+          />
+        </button>
+
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background: "linear-gradient(105deg, #ffca28 0%, #ff8f00 48%, #2979ff 49%, #1565c0 100%)",
+          }}
+          onClick={() => onOpenGame("roulette")}
+        >
+          <span className="badge">PVP HUB</span>
+          <div className="preview-title">РУЛЕТКА</div>
+          <div className="preview-sub">Цвет и чётность · до ×35 на число</div>
+          <div className="absolute bottom-3 right-3 flex -space-x-2">
+            {["А", "М", "К"].map((letter, i) => (
+              <span
+                key={letter}
+                className="grid h-8 w-8 place-items-center rounded-full border-2 border-white/40 text-xs font-bold"
+                style={{
+                  background: i === 1 ? "#7c5cff" : "#263238",
+                  animation: `bob 2.6s ease-in-out ${i * 0.25}s infinite`,
+                }}
+              >
+                {letter}
+              </span>
+            ))}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background: "linear-gradient(135deg, #b388ff 0%, #7c5cff 50%, #4527a0 100%)",
+          }}
+          onClick={() => onOpenGame("slots")}
+        >
+          <span className="badge badge-new">NEW</span>
+          <div className="preview-title">PLAY HUB</div>
+          <div className="preview-sub">Слоты · три барабана · джекпот ×25</div>
+          <div className="mt-3 flex gap-2">
+            {["✦", "★", "7"].map((s, i) => (
+              <span
+                key={s}
+                className="grid h-10 w-10 place-items-center rounded-xl bg-black/25 text-lg"
+                style={{ animation: `bob 2.2s ease-in-out ${i * 0.2}s infinite` }}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        </button>
+      </div>
+
+      <div className="promo-grid">
+        <div
+          className="promo"
+          style={{
+            background: "radial-gradient(circle at 70% 20%, rgba(245,200,76,0.25), transparent 50%), #17171d",
+          }}
+        >
+          <div className="text-xs font-bold tracking-widest text-[var(--gold)]">FREE24</div>
+          <div className="mt-2 text-2xl" aria-hidden>
+            🪙
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Ежедневный бонус скоро</p>
+          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
+            FREE
+          </button>
+        </div>
+        <div
+          className="promo"
+          style={{
+            background: "radial-gradient(circle at 30% 20%, rgba(255,107,181,0.28), transparent 55%), #17171d",
+          }}
+        >
+          <div className="text-xs font-bold tracking-widest text-[var(--pink)]">GIFTS</div>
+          <div className="mt-2 text-2xl" aria-hidden>
+            🎁
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Подарки и кейсы — next</p>
+          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
+            FREE
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WalletScreen({
+  payments,
+  currency,
+  setCurrency,
+  onDeposit,
+}: {
+  payments: Payments | null;
+  currency: Currency;
+  setCurrency: (c: Currency) => void;
+  onDeposit: (n: number) => void;
+}) {
+  return (
+    <section className="fade-up px-4 pb-4">
+      <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
+      <div className="seg mb-4">
+        <button
+          type="button"
+          className={currency === "stars" ? "active" : ""}
+          onClick={() => setCurrency("stars")}
+        >
+          Stars
+        </button>
+        <button
+          type="button"
+          className={currency === "ton" ? "active" : ""}
+          onClick={() => setCurrency("ton")}
+        >
+          TON
+        </button>
+      </div>
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
+        <p className="text-sm text-[var(--muted)]">
+          {currency === "stars" && payments?.stars
+            ? "Количество Stars (через Telegram Invoice)"
+            : currency === "ton" && !payments?.ton
+              ? "TON Connect подключим следующим шагом"
+              : "Демо-пополнение"}
+        </p>
+        {currency === "ton" && !payments?.ton ? null : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(currency === "stars" ? [50, 100, 500, 1000, 5000] : [1, 10, 100])
+              .filter((n) => (currency === "stars" ? n <= 1000 : true))
+              .map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  className="btn btn-soft px-3 py-2 text-sm"
+                  onClick={() => onDeposit(currency === "stars" ? amount : Math.min(amount, 5))}
+                >
+                  +{currency === "stars" ? amount : amount === 100 ? 5 : amount === 10 ? 2 : 0.5}
+                  {currency === "stars" ? " ★" : " TON"}
+                </button>
+              ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className="btn btn-purple mt-4 w-full py-3.5"
+          disabled={currency === "ton" && !payments?.ton}
+          onClick={() => onDeposit(currency === "stars" ? 50 : 1)}
+        >
+          Пополнить
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Placeholder({ title, text }: { title: string; text: string }) {
+  return (
+    <section className="fade-up px-4 py-10 text-center">
+      <h2 className="text-xl font-bold">{title}</h2>
+      <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">{text}</p>
+    </section>
   );
 }
 
