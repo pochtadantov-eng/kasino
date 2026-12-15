@@ -1087,25 +1087,6 @@ body {
   color: var(--gold);
 }
 
-.section-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  border: 0;
-  background: transparent;
-  color: #cfcfd6;
-  font-size: 15px;
-  font-weight: 600;
-  padding: 4px 0 8px;
-  cursor: pointer;
-}
-
-.section-back span {
-  font-size: 22px;
-  line-height: 1;
-  margin-top: -2px;
-}
-
 .section-title {
   font-size: 22px;
   font-weight: 800;

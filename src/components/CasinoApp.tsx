@@ -42,6 +42,13 @@ declare global {
         HapticFeedback?: { impactOccurred: (style: string) => void };
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
+        BackButton?: {
+          show: () => void;
+          hide: () => void;
+          onClick: (cb: () => void) => void;
+          offClick: (cb: () => void) => void;
+          isVisible?: boolean;
+        };
       };
     };
   }
@@ -219,6 +226,37 @@ export function CasinoApp() {
     setUpgradeGift(null);
     setTab(returnTab);
   }
+
+  useEffect(() => {
+    const back = window.Telegram?.WebApp?.BackButton;
+    if (!back) return;
+
+    const onBack = () => {
+      if (tab === "upgrade") {
+        haptic();
+        setUpgradeGift(null);
+        setTab(returnTab);
+        return;
+      }
+      if (tab !== "home") {
+        haptic();
+        setTab("home");
+        setUpgradeGift(null);
+      }
+    };
+
+    back.onClick(onBack);
+    if (tab === "home") {
+      back.hide();
+    } else {
+      back.show();
+    }
+
+    return () => {
+      back.offClick(onBack);
+      back.hide();
+    };
+  }, [tab, returnTab]);
 
   function onTopbarAvatarTap() {
     if (!isAdmin) return;
@@ -451,7 +489,6 @@ export function CasinoApp() {
 
       {tab === "play" ? (
         <section className="fade-up px-4 pb-4">
-          <SectionBack onBack={goHome} />
           <div className="mb-3 flex gap-2">
             {(
               [
@@ -601,7 +638,6 @@ export function CasinoApp() {
           onTonCredited={(p) => setPlayer(p)}
           onStatus={setStatus}
           status={status}
-          onBack={goHome}
         />
       ) : null}
 
@@ -609,7 +645,6 @@ export function CasinoApp() {
         <Placeholder
           title="Рейтинг"
           text="Таблица лидеров появится здесь — топ по выигрышам за сутки."
-          onBack={goHome}
         />
       ) : null}
 
@@ -621,25 +656,19 @@ export function CasinoApp() {
           onAdminOpen={() => setAdminOpen(true)}
           onAdminClose={() => setAdminOpen(false)}
           onPlayerUpdate={(p) => setPlayer(p)}
-          onBack={goHome}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
         />
       ) : null}
 
       {tab === "upgrade" ? (
-        <UpgradeScreen
-          gift={upgradeGift}
-          onBack={leaveUpgrade}
-          onOpenInventory={() => setTab("inventory")}
-        />
+        <UpgradeScreen gift={upgradeGift} onOpenInventory={() => setTab("inventory")} />
       ) : null}
 
       {tab === "invite" ? (
         <Placeholder
           title="Пригласить"
           text="Скоро: реферальная ссылка и бонусы за друзей."
-          onBack={goHome}
         />
       ) : null}
 
@@ -647,7 +676,6 @@ export function CasinoApp() {
         <Placeholder
           title="Награды"
           text="Скоро: ежедневные награды и задания."
-          onBack={goHome}
         />
       ) : null}
 
@@ -684,14 +712,6 @@ export function CasinoApp() {
         ))}
       </nav>
     </main>
-  );
-}
-
-function SectionBack({ onBack }: { onBack: () => void }) {
-  return (
-    <button type="button" className="section-back" onClick={onBack}>
-      <span aria-hidden>‹</span> Назад
-    </button>
   );
 }
 
@@ -826,7 +846,6 @@ function WalletScreen({
   onTonCredited,
   onStatus,
   status,
-  onBack,
 }: {
   payments: Payments | null;
   currency: Currency;
@@ -835,11 +854,9 @@ function WalletScreen({
   onTonCredited: (player: SessionPlayer) => void;
   onStatus: (msg: string) => void;
   status: string;
-  onBack: () => void;
 }) {
   return (
     <section className="fade-up px-4 pb-4">
-      <SectionBack onBack={onBack} />
       <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
       <div className="pay-tabs mb-4">
         <button
@@ -920,19 +937,10 @@ function WalletScreen({
   );
 }
 
-function Placeholder({
-  title,
-  text,
-  onBack,
-}: {
-  title: string;
-  text: string;
-  onBack: () => void;
-}) {
+function Placeholder({ title, text }: { title: string; text: string }) {
   return (
-    <section className="fade-up px-4 py-4 text-center">
-      <SectionBack onBack={onBack} />
-      <h2 className="mt-4 text-xl font-bold">{title}</h2>
+    <section className="fade-up px-4 py-10 text-center">
+      <h2 className="text-xl font-bold">{title}</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">{text}</p>
     </section>
   );
@@ -945,7 +953,6 @@ function InventoryScreen({
   onAdminOpen,
   onAdminClose,
   onPlayerUpdate,
-  onBack,
   onUpgrade,
   onStatus,
 }: {
@@ -955,7 +962,6 @@ function InventoryScreen({
   onAdminOpen: () => void;
   onAdminClose: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
-  onBack: () => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
 }) {
@@ -984,7 +990,6 @@ function InventoryScreen({
 
   return (
     <section className="fade-up px-4 pb-4 pt-1">
-      <SectionBack onBack={onBack} />
       <h2 className="section-title">Ваши подарки</h2>
 
       <div className="inventory-tip">
@@ -1075,11 +1080,9 @@ function InventoryScreen({
 
 function UpgradeScreen({
   gift,
-  onBack,
   onOpenInventory,
 }: {
   gift: ClaimedGift | null;
-  onBack: () => void;
   onOpenInventory: () => void;
 }) {
   const [chance, setChance] = useState(24);
@@ -1109,7 +1112,6 @@ function UpgradeScreen({
   if (!gift) {
     return (
       <section className="fade-up px-4 pb-4 pt-1">
-        <SectionBack onBack={onBack} />
         <h2 className="section-title">Улучшение</h2>
         <p className="mt-6 text-center text-sm text-[var(--muted)]">
           Выберите подарок в инвентаре
@@ -1123,7 +1125,6 @@ function UpgradeScreen({
 
   return (
     <section className="fade-up px-4 pb-4 pt-1">
-      <SectionBack onBack={onBack} />
       <h2 className="section-title">Улучшение</h2>
       <p className="section-sub">Выбери подарок мечты</p>
 
