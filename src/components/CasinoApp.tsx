@@ -1049,14 +1049,14 @@ function InventoryScreen({
                     className="btn gift-btn gift-btn-sell"
                     onClick={() => flashMsg(`Продажа ${price.toFixed(2)} — скоро`)}
                   >
-                    Продать {price.toFixed(2)} <TonIcon size={12} />
+                    Продать <TonIcon size={11} />
                   </button>
                   <button
                     type="button"
                     className="btn gift-btn gift-btn-upgrade"
                     onClick={() => onUpgrade(g)}
                   >
-                    <span aria-hidden>📈</span> Улучшить
+                    Улучшить
                   </button>
                 </div>
               </article>
