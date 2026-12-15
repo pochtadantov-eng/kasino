@@ -96,13 +96,13 @@ function LiveWinTile({ win }: { win: LiveWin }) {
   }, [win.imageUrl, win.id]);
 
   const isGift = win.kind === "gift";
-  // Gifts: neutral chrome so Fragment backdrop shows; stars/ton keep accent fills
+  // Gifts: neutral chrome; stars/ton use dark tiles so official marks stay readable
   const style =
     isGift
       ? undefined
       : win.kind === "stars"
-        ? { background: "linear-gradient(160deg,#1a237e 0%,#0d47a1 55%,#1565c0 100%)" }
-        : { background: win.bg };
+        ? { background: "linear-gradient(160deg,#2a1a08 0%,#1a1208 55%,#0e0c0a 100%)" }
+        : { background: "linear-gradient(160deg,#0a1a2e 0%,#071018 55%,#05080c 100%)" };
 
   return (
     <div
@@ -128,12 +128,12 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             }}
           />
         ) : win.kind === "ton" ? (
-          <span className="live-win-icon-wrap">
+          <span className="live-win-icon-wrap live-win-icon-ton">
             <TonIcon size={36} />
           </span>
         ) : (
           <span className="live-win-icon-wrap live-win-icon-star">
-            <StarIcon size={30} variant="onLight" />
+            <StarIcon size={30} variant="gold" />
           </span>
         )}
       </div>

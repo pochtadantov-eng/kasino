@@ -190,53 +190,67 @@ body {
 }
 
 .live-win-media {
-  flex: 1 1 auto;
-  width: 100%;
+  flex: 0 0 64px;
+  width: 72px;
   height: 64px;
   min-height: 64px;
   max-height: 64px;
   display: grid;
   place-items: center;
   overflow: hidden;
+  position: relative;
 }
 
+/* Fixed viewport + zoom crops Fragment letterboxing so every NFT fills equally */
 .live-win-img {
   width: 64px;
   height: 64px;
-  max-width: 64px;
-  max-height: 64px;
+  max-width: none;
+  max-height: none;
   object-fit: cover;
-  object-position: center;
+  object-position: center center;
   border-radius: 0;
   display: block;
   background: #0c0c10;
+  transform: scale(1.28);
+  transform-origin: center center;
 }
 
 .live-win-icon-wrap {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.28);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.live-win-icon-ton {
+  width: 40px;
+  height: 40px;
 }
 
 .live-win-icon-star {
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 193, 7, 0.12);
 }
 
 .live-win-meta {
-  flex: 0 0 auto;
+  flex: 0 0 32px;
   height: 32px;
   min-height: 32px;
   max-height: 32px;
-  padding: 3px 4px 5px;
+  padding: 2px 4px 6px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.72));
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.78));
+  position: relative;
+  z-index: 1;
 }
 
 .live-win-title {

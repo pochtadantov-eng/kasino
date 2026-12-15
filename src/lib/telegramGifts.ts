@@ -255,12 +255,6 @@ export function createRandomLiveWin(): LiveWin {
 }
 
 export function seedLiveWins(count = 8): LiveWin[] {
-  // First paint uses collection thumbs (tiny / cached) so cards aren't empty
-  return Array.from({ length: count }, () => {
-    const win = createRandomLiveWin();
-    if (win.kind === "gift" && win.thumbUrl) {
-      return { ...win, imageUrl: win.thumbUrl };
-    }
-    return win;
-  });
+  // Prefer Fragment .small.jpg from the start so every NFT tile shares the same frame size
+  return Array.from({ length: count }, () => createRandomLiveWin());
 }
