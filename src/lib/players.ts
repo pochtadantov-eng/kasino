@@ -1,8 +1,18 @@
 import { sql } from "./db";
-import type { Player, SessionPlayer, Wallet } from "./types";
+import type { AdminPlayerRow, Player, SessionPlayer, Wallet } from "./types";
+
+/** Seen within this window counts as online in the admin panel. */
+export const ONLINE_WINDOW_MS = 90_000;
 
 function toNumber(value: string | number): number {
   return typeof value === "number" ? value : Number(value);
+}
+
+function isOnline(lastSeenAt: string | null | undefined): boolean {
+  if (!lastSeenAt) return false;
+  const ts = Date.parse(lastSeenAt);
+  if (!Number.isFinite(ts)) return false;
+  return Date.now() - ts <= ONLINE_WINDOW_MS;
 }
 
 export function toWallet(player: Player): Wallet {
@@ -26,6 +36,29 @@ export function toSessionPlayer(player: Player, demo: boolean): SessionPlayer {
 export async function getPlayer(id: string): Promise<Player | null> {
   const rows = await sql<Player>("select * from players where id = $1", [id]);
   return rows[0] ?? null;
+}
+
+export async function touchLastSeen(playerId: string): Promise<void> {
+  await sql(`update players set last_seen_at = now() where id = $1`, [playerId]);
+}
+
+export async function listPlayersForAdmin(limit = 200): Promise<AdminPlayerRow[]> {
+  const rows = await sql<Player>(
+    `select * from players
+     order by coalesce(last_seen_at, updated_at) desc nulls last
+     limit $1`,
+    [Math.min(Math.max(limit, 1), 500)],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    telegramId: row.telegram_id == null ? null : Number(row.telegram_id),
+    username: row.username,
+    displayName: row.display_name,
+    stars: toNumber(row.stars_balance),
+    ton: toNumber(row.ton_balance),
+    online: isOnline(row.last_seen_at),
+    lastSeenAt: row.last_seen_at ?? null,
+  }));
 }
 
 export async function upsertTelegramPlayer(input: {

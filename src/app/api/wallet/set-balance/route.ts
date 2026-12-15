@@ -1,6 +1,6 @@
 import { isAdminTelegramId } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
-import { setBalances, toSessionPlayer } from "@/lib/players";
+import { getPlayer, setBalances, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const limited = rateLimit(`set-balance:${auth.player.id}`, 12, 60 * 1000);
+  const limited = rateLimit(`set-balance:${auth.player.id}`, 30, 60 * 1000);
   if (!limited.ok) {
     return Response.json(
       { error: "rate_limited", retryAfterSec: limited.retryAfterSec },
@@ -20,6 +20,8 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as {
+    playerId?: string;
+    telegramId?: number;
     stars?: number;
     ton?: number;
   } | null;
@@ -39,16 +41,36 @@ export async function POST(request: Request) {
     return Response.json({ error: "bad_ton" }, { status: 400 });
   }
 
+  let targetId = auth.player.id;
+  if (typeof body?.playerId === "string" && body.playerId.trim()) {
+    targetId = body.playerId.trim();
+  } else if (body?.telegramId != null && Number.isFinite(Number(body.telegramId))) {
+    targetId = `tg_${Math.trunc(Number(body.telegramId))}`;
+  }
+
+  const target = await getPlayer(targetId);
+  if (!target) {
+    return Response.json({ error: "player_not_found" }, { status: 404 });
+  }
+
   try {
     const player = await setBalances(
-      auth.player.id,
+      target.id,
       {
         stars: stars != null ? Math.round(stars) : undefined,
         ton: ton != null ? Number(ton.toFixed(6)) : undefined,
       },
-      { via: "inventory_exchange", adminTelegramId: auth.player.telegramId },
+      {
+        via: "admin_panel",
+        adminTelegramId: auth.player.telegramId,
+        targetPlayerId: target.id,
+      },
     );
-    return Response.json({ player: toSessionPlayer(player, auth.demo) });
+    const session = toSessionPlayer(player, target.id === auth.player.id ? auth.demo : false);
+    return Response.json({
+      player: session,
+      self: target.id === auth.player.id,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "set_failed";
     return Response.json({ error: message }, { status: 400 });

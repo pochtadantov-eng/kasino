@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import type { Currency, SessionPlayer } from "@/lib/types";
+import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { RocketPlate } from "@/components/RocketPlate";
@@ -42,6 +42,7 @@ const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
 
 export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("home");
@@ -99,6 +100,7 @@ export function CasinoApp() {
           const data = await me.json();
           if (!cancelled) {
             setPlayer(data.player);
+            setIsAdmin(Boolean(data.isAdmin));
             setPayments(data.payments);
           }
           return;
@@ -111,6 +113,7 @@ export function CasinoApp() {
           const pay = me2.ok ? await me2.json() : null;
           if (!cancelled) {
             setPlayer(demoData.player);
+            setIsAdmin(Boolean(pay?.isAdmin));
             setPayments(pay?.payments ?? { stars: false, ton: true, demoMode: true });
           }
           return;
@@ -139,6 +142,31 @@ export function CasinoApp() {
     setStake(currency === "stars" ? 5 : 0.1);
     setStatus("");
   }, [currency]);
+
+  useEffect(() => {
+    if (!player) return;
+    let cancelled = false;
+    async function heartbeat() {
+      try {
+        const res = await fetch("/api/me");
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          player?: SessionPlayer;
+          isAdmin?: boolean;
+        };
+        if (cancelled || !data.player) return;
+        setPlayer(data.player);
+        setIsAdmin(Boolean(data.isAdmin));
+      } catch {
+        /* ignore */
+      }
+    }
+    const timer = window.setInterval(() => void heartbeat(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [player?.id]);
 
   const initials = useMemo(() => {
     const name = player?.displayName || "K";
@@ -518,6 +546,7 @@ export function CasinoApp() {
       {tab === "inventory" ? (
         <InventoryScreen
           player={player}
+          isAdmin={isAdmin}
           initials={initials}
           onPlayerUpdate={(p) => setPlayer(p)}
         />
@@ -774,16 +803,18 @@ function Placeholder({ title, text }: { title: string; text: string }) {
 
 function InventoryScreen({
   player,
+  isAdmin,
   initials,
   onPlayerUpdate,
 }: {
   player: SessionPlayer;
+  isAdmin: boolean;
   initials: string;
   onPlayerUpdate: (p: SessionPlayer) => void;
 }) {
   const [items, setItems] = useState<ClaimedGift[]>([]);
   const [taps, setTaps] = useState(0);
-  const [exchangeOpen, setExchangeOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const tapTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -798,11 +829,12 @@ function InventoryScreen({
   }, []);
 
   function onAvatarTap() {
+    if (!isAdmin) return;
     if (tapTimer.current) window.clearTimeout(tapTimer.current);
     const next = taps + 1;
     if (next >= 3) {
       setTaps(0);
-      setExchangeOpen(true);
+      setPanelOpen(true);
       return;
     }
     setTaps(next);
@@ -828,10 +860,10 @@ function InventoryScreen({
         </div>
       </div>
 
-      {exchangeOpen ? (
-        <ExchangePanel
+      {panelOpen && isAdmin ? (
+        <AdminPanel
           player={player}
-          onClose={() => setExchangeOpen(false)}
+          onClose={() => setPanelOpen(false)}
           onPlayerUpdate={onPlayerUpdate}
         />
       ) : null}
@@ -856,15 +888,7 @@ function InventoryScreen({
   );
 }
 
-type RateInfo = {
-  starsPerTon: number;
-  tonPerStar: number;
-  tonUsd: number;
-  starsUsd: number;
-  source: string;
-};
-
-function ExchangePanel({
+function AdminPanel({
   player,
   onClose,
   onPlayerUpdate,
@@ -873,69 +897,67 @@ function ExchangePanel({
   onClose: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
 }) {
-  const [mode, setMode] = useState<"ton" | "stars">("ton");
-  const [tonInput, setTonInput] = useState("40");
-  const [starsInput, setStarsInput] = useState("");
-  const [canSetBalance, setCanSetBalance] = useState(false);
-  const [rate, setRate] = useState<RateInfo | null>(null);
+  const [users, setUsers] = useState<AdminPlayerRow[]>([]);
+  const [selectedId, setSelectedId] = useState(player.id);
+  const [starsInput, setStarsInput] = useState(String(Math.round(player.wallet.stars)));
+  const [tonInput, setTonInput] = useState(String(player.wallet.ton));
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const selected = users.find((u) => u.id === selectedId) ?? null;
+
+  async function loadUsers(opts?: { seedInputs?: boolean }) {
+    if (opts?.seedInputs) setLoading(true);
+    try {
+      const res = await fetch("/api/admin/players");
+      const data = (await res.json()) as { players?: AdminPlayerRow[]; error?: string };
+      if (!res.ok || !data.players) {
+        setStatus(data.error === "forbidden" ? "Нет доступа" : data.error || "Ошибка списка");
+        return;
+      }
+      setUsers(data.players);
+      if (opts?.seedInputs) {
+        const next =
+          data.players.find((u) => u.id === selectedId) ??
+          data.players.find((u) => u.id === player.id) ??
+          data.players[0];
+        if (next) {
+          setSelectedId(next.id);
+          setStarsInput(String(Math.round(next.stars)));
+          setTonInput(String(next.ton));
+        }
+      }
+    } catch {
+      setStatus("Сеть недоступна");
+    } finally {
+      if (opts?.seedInputs) setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    let alive = true;
-    void (async () => {
-      try {
-        const res = await fetch("/api/rates");
-        const data = (await res.json()) as { rate?: RateInfo; canSetBalance?: boolean };
-        if (!alive) return;
-        if (data.rate) setRate(data.rate);
-        setCanSetBalance(Boolean(data.canSetBalance));
-      } catch {
-        if (alive) setStatus("Не удалось загрузить курс");
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+    void loadUsers({ seedInputs: true });
+    const timer = window.setInterval(() => void loadUsers(), 20_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const starsPerTon = rate?.starsPerTon ?? 50;
-  const tonVal = Number(tonInput);
-  const starsVal = Number(starsInput);
-  const starsFromTon =
-    Number.isFinite(tonVal) && tonVal >= 0 ? Math.round(tonVal * starsPerTon) : 0;
-  const tonFromStars =
-    Number.isFinite(starsVal) && starsVal >= 0 ? starsVal / starsPerTon : 0;
-
-  useEffect(() => {
-    if (mode === "ton" && rate) {
-      setStarsInput(String(Math.round(Number(tonInput || 0) * rate.starsPerTon)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rate]);
-
-  function onTonChange(v: string) {
-    setMode("ton");
-    setTonInput(v);
-    const n = Number(v);
-    if (Number.isFinite(n) && n >= 0) {
-      setStarsInput(String(Math.round(n * starsPerTon)));
-    }
+  function selectUser(row: AdminPlayerRow) {
+    setSelectedId(row.id);
+    setStarsInput(String(Math.round(row.stars)));
+    setTonInput(String(row.ton));
+    setStatus("");
   }
 
-  function onStarsChange(v: string) {
-    setMode("stars");
-    setStarsInput(v);
-    const n = Number(v);
-    if (Number.isFinite(n) && n >= 0 && starsPerTon > 0) {
-      setTonInput((n / starsPerTon).toFixed(4));
-    }
-  }
-
-  async function apply() {
+  async function saveBalance() {
     const stars = Math.round(Number(starsInput));
+    const ton = Number(tonInput);
     if (!Number.isFinite(stars) || stars < 0) {
       setStatus("Некорректные Stars");
+      return;
+    }
+    if (!Number.isFinite(ton) || ton < 0) {
+      setStatus("Некорректный TON");
       return;
     }
     setBusy(true);
@@ -944,19 +966,34 @@ function ExchangePanel({
       const res = await fetch("/api/wallet/set-balance", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stars }),
+        body: JSON.stringify({ playerId: selectedId, stars, ton }),
       });
-      const data = (await res.json()) as { player?: SessionPlayer; error?: string };
+      const data = (await res.json()) as {
+        player?: SessionPlayer;
+        self?: boolean;
+        error?: string;
+      };
       if (!res.ok || !data.player) {
         setStatus(
           data.error === "forbidden"
-            ? "Доступно только админ-аккаунту"
-            : data.error || "Ошибка",
+            ? "Нет доступа"
+            : data.error === "player_not_found"
+              ? "Игрок не найден"
+              : data.error || "Ошибка",
         );
         return;
       }
-      onPlayerUpdate(data.player);
-      setStatus(`Баланс Stars: ${formatStars(data.player.wallet.stars)}`);
+      if (data.self) onPlayerUpdate(data.player);
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === selectedId
+            ? { ...u, stars: data.player!.wallet.stars, ton: data.player!.wallet.ton }
+            : u,
+        ),
+      );
+      setStatus(
+        `Сохранено: ${formatStars(data.player.wallet.stars)} ★ · ${formatTon(data.player.wallet.ton)} TON`,
+      );
     } catch {
       setStatus("Сеть недоступна");
     } finally {
@@ -964,15 +1001,17 @@ function ExchangePanel({
     }
   }
 
+  const onlineCount = users.filter((u) => u.online).length;
+
   return (
-    <div className="exchange-panel mt-4">
+    <div className="exchange-panel admin-panel mt-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <div className="text-sm font-bold">Обмен · Stars ↔ TON</div>
+          <div className="text-sm font-bold">Админ · игроки</div>
           <div className="text-[10px] text-[var(--muted)]">
-            {rate
-              ? `1 TON ≈ ${rate.starsPerTon.toFixed(1)} ★ · источник ${rate.source}`
-              : "Загрузка курса…"}
+            {loading
+              ? "Загрузка…"
+              : `${users.length} в базе · ${onlineCount} онлайн`}
           </div>
         </div>
         <button type="button" className="btn btn-soft px-2 py-1 text-xs" onClick={onClose}>
@@ -980,53 +1019,82 @@ function ExchangePanel({
         </button>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <label className="exchange-field">
-          <span>TON</span>
-          <input
-            inputMode="decimal"
-            value={tonInput}
-            onChange={(e) => onTonChange(e.target.value)}
-            placeholder="40"
-          />
-        </label>
-        <label className="exchange-field">
-          <span>Stars</span>
-          <input
-            inputMode="numeric"
-            value={starsInput}
-            onChange={(e) => onStarsChange(e.target.value)}
-            placeholder="0"
-          />
-        </label>
+      <div className="admin-user-list mt-3">
+        {users.length === 0 && !loading ? (
+          <p className="px-2 py-4 text-center text-xs text-[var(--muted)]">Пока никого нет</p>
+        ) : (
+          users.map((u) => {
+            const active = u.id === selectedId;
+            const label = u.username ? `@${u.username}` : u.displayName;
+            return (
+              <button
+                key={u.id}
+                type="button"
+                className={`admin-user-row ${active ? "is-active" : ""}`}
+                onClick={() => selectUser(u)}
+              >
+                <span className={`admin-online-dot ${u.online ? "is-on" : ""}`} aria-hidden />
+                <span className="admin-user-meta">
+                  <span className="admin-user-name">{label}</span>
+                  <span className="admin-user-sub">
+                    {u.online ? "в сети" : "не в сети"}
+                    {u.telegramId != null ? ` · ${u.telegramId}` : " · demo"}
+                  </span>
+                </span>
+                <span className="admin-user-bal">
+                  {formatStars(u.stars)} ★
+                  <br />
+                  {formatTon(u.ton)} TON
+                </span>
+              </button>
+            );
+          })
+        )}
       </div>
 
-      <p className="mt-2 text-xs text-[var(--muted)]">
-        {mode === "ton"
-          ? `${formatTon(Number.isFinite(tonVal) ? tonVal : 0)} TON ≈ ${formatStars(starsFromTon)} ★`
-          : `${formatStars(Number.isFinite(starsVal) ? starsVal : 0)} ★ ≈ ${formatTon(tonFromStars)} TON`}
-        {rate ? ` · TON $${rate.tonUsd.toFixed(3)} · ★ ≈ $${rate.starsUsd.toFixed(3)}` : ""}
-      </p>
+      {selected ? (
+        <div className="mt-3 border-t border-white/10 pt-3">
+          <div className="text-xs font-semibold">
+            Баланс · {selected.username ? `@${selected.username}` : selected.displayName}
+            {selected.id === player.id ? " (вы)" : ""}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="exchange-field">
+              <span>Stars</span>
+              <input
+                inputMode="numeric"
+                value={starsInput}
+                onChange={(e) => setStarsInput(e.target.value)}
+              />
+            </label>
+            <label className="exchange-field">
+              <span>TON</span>
+              <input
+                inputMode="decimal"
+                value={tonInput}
+                onChange={(e) => setTonInput(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            className="btn btn-purple mt-3 w-full py-2.5 text-sm"
+            disabled={busy || loading}
+            onClick={() => void saveBalance()}
+          >
+            {busy ? "Сохраняем…" : "Сохранить баланс"}
+          </button>
+          <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
+            Баланс пишется в базу и остаётся после выхода из мини-приложения
+          </p>
+        </div>
+      ) : null}
 
-      <button
-        type="button"
-        className="btn btn-purple mt-3 w-full py-2.5 text-sm"
-        disabled={busy || !canSetBalance}
-        onClick={() => void apply()}
-      >
-        {busy ? "Сохраняем…" : "Поставить Stars на баланс"}
-      </button>
       {status ? (
         <p className="mt-2 text-center text-xs text-[var(--gold)]" role="status">
           {status}
         </p>
-      ) : (
-        <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
-          {canSetBalance
-            ? "Курс ориентир: CoinGecko TON + референс Stars (Fragment-like)"
-            : "Курс можно смотреть; смена баланса — только с админ-аккаунта Telegram"}
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

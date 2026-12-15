@@ -5,6 +5,6 @@ import { getStarsTonRate } from "@/lib/rates";
 export async function GET() {
   const rate = await getStarsTonRate();
   const auth = await requirePlayer();
-  const canSetBalance = auth.ok && isAdminTelegramId(auth.player.telegramId);
-  return Response.json({ rate, canSetBalance });
+  const isAdmin = auth.ok && isAdminTelegramId(auth.player.telegramId);
+  return Response.json({ rate, canSetBalance: isAdmin, isAdmin });
 }
