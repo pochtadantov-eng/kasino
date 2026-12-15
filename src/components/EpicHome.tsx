@@ -11,10 +11,12 @@ const RING_GIFT = "https://nft.fragment.com/gift/heartlocket-64.small.jpg";
 
 export function EpicHome({
   onOpenGame,
+  onOpenUpgrade,
   demo,
   inTelegram,
 }: {
   onOpenGame: (id: GameId) => void;
+  onOpenUpgrade: () => void;
   demo: boolean;
   inTelegram: boolean;
 }) {
@@ -38,7 +40,7 @@ export function EpicHome({
         <button
           type="button"
           className="epic-card epic-card-upgrade"
-          onClick={() => onOpenGame("slots")}
+          onClick={onOpenUpgrade}
         >
           <span className="epic-hit">
             <span aria-hidden>🔥</span> ХИТ
