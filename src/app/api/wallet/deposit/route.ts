@@ -28,7 +28,11 @@ export async function POST(request: Request) {
       return Response.json({ error: "bad_amount" }, { status: 400 });
     }
 
-    if (body?.mode === "stars_invoice" && starsPaymentsEnabled()) {
+    if (starsPaymentsEnabled()) {
+      // Real Stars billing is on: never grant free demo credits.
+      if (body?.mode !== "stars_invoice") {
+        return Response.json({ error: "stars_invoice_required" }, { status: 400 });
+      }
       const invoiceId = randomUUID();
       await sql(
         `insert into star_invoices (id, player_id, amount, status) values ($1, $2, $3, 'pending')`,
@@ -47,7 +51,7 @@ export async function POST(request: Request) {
       return Response.json({ invoiceLink: link.result, invoiceId });
     }
 
-    // Demo top-up when real Stars payments are not configured.
+    // Demo top-up only when real Stars payments are not configured.
     const player = await creditBalance(auth.player.id, "stars", amount, "demo_deposit", {
       sample: true,
     });
@@ -57,7 +61,7 @@ export async function POST(request: Request) {
     });
   }
 
-  // TON: demo credit now; real TON Connect settlement can be wired later with a wallet listener.
+  // TON: demo credit until TON Connect settlement is wired.
   if (amount < 0.01 || amount > 100) {
     return Response.json({ error: "bad_amount" }, { status: 400 });
   }

@@ -81,9 +81,14 @@ export async function telegramApi<T = unknown>(
   return { ok: true, result: data.result as T };
 }
 
+export function webhookSecretConfigured(): boolean {
+  return (process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "") !== "";
+}
+
+/** Reject the webhook unless TELEGRAM_WEBHOOK_SECRET is set and matches. */
 export function verifyTelegramWebhookSecret(header: string | null): boolean {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
-  if (!expected) return true;
+  if (!expected) return false;
   if (!header) return false;
   const a = Buffer.from(header);
   const b = Buffer.from(expected);
