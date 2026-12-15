@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { parseCurrency } from "@/lib/games";
 import { rateLimit } from "@/lib/rate-limit";
 import { starsPaymentsEnabled, telegramApi } from "@/lib/telegram";
+import { tonDepositsEnabled } from "@/lib/ton";
 import { randomUUID } from "node:crypto";
 
 export async function POST(request: Request) {
@@ -76,6 +77,11 @@ export async function POST(request: Request) {
       player: toSessionPlayer(player, auth.demo),
       sample: true,
     });
+  }
+
+  // TON live deposits go through /api/wallet/ton/* + TON Connect.
+  if (tonDepositsEnabled()) {
+    return Response.json({ error: "use_ton_connect" }, { status: 400 });
   }
 
   if (liveBilling) {

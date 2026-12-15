@@ -2,10 +2,17 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Currency, SessionPlayer } from "@/lib/types";
+import { TonDepositPanel } from "@/components/TonDepositPanel";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId = "home" | "play" | "wallet" | "rating" | "invite";
-type Payments = { stars: boolean; ton: boolean; demoMode: boolean };
+type Payments = {
+  stars: boolean;
+  ton: boolean;
+  demoMode: boolean;
+  tonConnect?: boolean;
+  tonAddress?: string | null;
+};
 
 declare global {
   interface Window {
@@ -217,8 +224,39 @@ export function CasinoApp() {
     });
   }
 
+  async function syncStarsInvoice(invoiceId: string, amount: number) {
+    for (let i = 0; i < 10; i++) {
+      const sync = await fetch("/api/wallet/stars/sync", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ invoiceId }),
+      });
+      const data = await sync.json();
+      if (data.paid || data.alreadyPaid) {
+        setPlayer(data.player);
+        setStatus(`Зачислено ${amount} ★`);
+        return true;
+      }
+      await new Promise((r) => setTimeout(r, 1200));
+      const me = await fetch("/api/me");
+      if (me.ok) {
+        const fresh = await me.json();
+        if (fresh.player?.wallet?.stars != null && player && fresh.player.wallet.stars > player.wallet.stars) {
+          setPlayer(fresh.player);
+          setStatus(`Зачислено ${amount} ★`);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   async function deposit(amount: number) {
     if (!player) return;
+    if (currency === "ton" && payments?.tonConnect) {
+      setStatus("Для TON используйте блок подключения кошелька ниже");
+      return;
+    }
     haptic();
     const mode =
       currency === "stars" && payments?.stars
@@ -234,27 +272,31 @@ export function CasinoApp() {
     const data = await res.json();
     if (!res.ok) {
       setStatus(
-        data.error === "ton_deposit_unavailable"
-          ? "TON пока недоступен"
+        data.error === "ton_deposit_unavailable" || data.error === "use_ton_connect"
+          ? "Подключите TON-кошелёк ниже"
           : "Пополнение не удалось",
       );
       return;
     }
-    if (data.invoiceLink) {
+    if (data.invoiceLink && data.invoiceId) {
       const tg = window.Telegram?.WebApp;
+      setStatus("Оплатите Stars в Telegram…");
       if (tg?.openInvoice) {
         tg.openInvoice(data.invoiceLink, async (st) => {
           if (st === "paid") {
-            const me = await fetch("/api/me");
-            if (me.ok) {
-              const fresh = await me.json();
-              setPlayer(fresh.player);
-              setStatus(`Зачислено ${amount} ★`);
-            }
+            setStatus("Оплата прошла — зачисляем на баланс…");
+            const ok = await syncStarsInvoice(data.invoiceId, amount);
+            if (!ok) setStatus("Оплата принята. Баланс обновится через несколько секунд.");
+          } else if (st === "cancelled") {
+            setStatus("Оплата отменена");
+          } else if (st === "failed") {
+            setStatus("Оплата не удалась");
           }
         });
       } else {
         window.open(data.invoiceLink, "_blank");
+        setStatus("Оплатите счёт и вернитесь — зачисление автоматическое");
+        void syncStarsInvoice(data.invoiceId, amount);
       }
       setDepositOpen(false);
       return;
@@ -304,6 +346,7 @@ export function CasinoApp() {
           type="button"
           className="btn btn-purple px-3 py-2 text-sm"
           onClick={() => {
+            setCurrency("ton");
             setDepositOpen(true);
             setTab("wallet");
           }}
@@ -468,6 +511,9 @@ export function CasinoApp() {
           currency={currency}
           setCurrency={setCurrency}
           onDeposit={(n) => void deposit(n)}
+          onTonCredited={(p) => setPlayer(p)}
+          onStatus={setStatus}
+          status={status}
         />
       ) : null}
 
@@ -522,43 +568,59 @@ export function CasinoApp() {
                 Закрыть
               </button>
             </div>
-            <div className="seg mb-3">
+            <div className="pay-tabs mb-3">
               <button
                 type="button"
-                className={currency === "stars" ? "active" : ""}
-                onClick={() => setCurrency("stars")}
-              >
-                Stars
-              </button>
-              <button
-                type="button"
-                className={currency === "ton" ? "active" : ""}
+                className={`pay-tab ${currency === "ton" ? "active" : ""}`}
                 onClick={() => setCurrency("ton")}
               >
+                <span className="connect-wallet-diamond" aria-hidden />
                 TON
               </button>
+              <button
+                type="button"
+                className={`pay-tab ${currency === "stars" ? "active" : ""}`}
+                onClick={() => setCurrency("stars")}
+              >
+                <span aria-hidden>★</span>
+                Stars
+              </button>
             </div>
-            <p className="mb-3 text-sm text-[var(--muted)]">
-              {currency === "stars" && payments?.stars
-                ? "Оплата через Telegram Stars."
-                : currency === "ton" && !payments?.ton
-                  ? "Пополнение TON пока недоступно."
-                  : "Демо-зачисление для теста."}
-            </p>
-            {currency === "ton" && !payments?.ton ? null : (
-              <div className="flex flex-wrap gap-2">
-                {(currency === "stars" ? [10, 50, 100, 250] : [0.5, 1, 2, 5]).map((amount) => (
-                  <button
-                    key={amount}
-                    type="button"
-                    className="btn btn-soft px-3 py-2 text-sm"
-                    onClick={() => void deposit(amount)}
-                  >
-                    +{currency === "stars" ? `${amount} ★` : `${amount} TON`}
-                  </button>
-                ))}
-              </div>
+            {currency === "stars" ? (
+              <>
+                <p className="mb-3 text-sm text-[var(--muted)]">
+                  {payments?.stars
+                    ? "После оплаты Stars баланс обновится сразу."
+                    : "Демо-зачисление Stars."}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {[10, 50, 100, 250].map((amount) => (
+                    <button
+                      key={amount}
+                      type="button"
+                      className="btn btn-soft px-3 py-2 text-sm"
+                      onClick={() => void deposit(amount)}
+                    >
+                      +{amount} ★
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <TonDepositPanel
+                enabled={Boolean(payments?.tonConnect)}
+                onCredited={(p) => {
+                  setPlayer(p);
+                  setDepositOpen(false);
+                }}
+                onStatus={setStatus}
+              />
             )}
+            {status ? (
+              <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
+                {status}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -720,65 +782,96 @@ function WalletScreen({
   currency,
   setCurrency,
   onDeposit,
+  onTonCredited,
+  onStatus,
+  status,
 }: {
   payments: Payments | null;
   currency: Currency;
   setCurrency: (c: Currency) => void;
   onDeposit: (n: number) => void;
+  onTonCredited: (player: SessionPlayer) => void;
+  onStatus: (msg: string) => void;
+  status: string;
 }) {
   return (
     <section className="fade-up px-4 pb-4">
       <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
-      <div className="seg mb-4">
+      <div className="pay-tabs mb-4">
         <button
           type="button"
-          className={currency === "stars" ? "active" : ""}
-          onClick={() => setCurrency("stars")}
-        >
-          Stars
-        </button>
-        <button
-          type="button"
-          className={currency === "ton" ? "active" : ""}
+          className={`pay-tab ${currency === "ton" ? "active" : ""}`}
           onClick={() => setCurrency("ton")}
         >
+          <span className="connect-wallet-diamond" aria-hidden />
           TON
         </button>
-      </div>
-      <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
-        <p className="text-sm text-[var(--muted)]">
-          {currency === "stars" && payments?.stars
-            ? "Количество Stars (через Telegram Invoice)"
-            : currency === "ton" && !payments?.ton
-              ? "TON Connect подключим следующим шагом"
-              : "Демо-пополнение"}
-        </p>
-        {currency === "ton" && !payments?.ton ? null : (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(currency === "stars" ? [50, 100, 500, 1000, 5000] : [1, 10, 100])
-              .filter((n) => (currency === "stars" ? n <= 1000 : true))
-              .map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  className="btn btn-soft px-3 py-2 text-sm"
-                  onClick={() => onDeposit(currency === "stars" ? amount : Math.min(amount, 5))}
-                >
-                  +{currency === "stars" ? amount : amount === 100 ? 5 : amount === 10 ? 2 : 0.5}
-                  {currency === "stars" ? " ★" : " TON"}
-                </button>
-              ))}
-          </div>
-        )}
         <button
           type="button"
-          className="btn btn-purple mt-4 w-full py-3.5"
-          disabled={currency === "ton" && !payments?.ton}
-          onClick={() => onDeposit(currency === "stars" ? 50 : 1)}
+          className={`pay-tab ${currency === "stars" ? "active" : ""}`}
+          onClick={() => setCurrency("stars")}
         >
-          Пополнить
+          <span aria-hidden>★</span>
+          Stars
         </button>
       </div>
+
+      {currency === "stars" ? (
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
+          <p className="text-sm text-[var(--muted)]">
+            {payments?.stars
+              ? "Оплата Stars — баланс обновится сразу после подтверждения в Telegram"
+              : "Демо-пополнение Stars"}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[50, 100, 250, 500, 1000].map((amount) => (
+              <button
+                key={amount}
+                type="button"
+                className="btn btn-soft px-3 py-2 text-sm"
+                onClick={() => onDeposit(amount)}
+              >
+                +{amount} ★
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn btn-purple mt-4 w-full py-3.5"
+            onClick={() => onDeposit(50)}
+          >
+            Пополнить Stars
+          </button>
+        </div>
+      ) : payments?.tonConnect || !payments?.demoMode ? (
+        <TonDepositPanel
+          enabled={Boolean(payments?.tonConnect)}
+          onCredited={onTonCredited}
+          onStatus={onStatus}
+        />
+      ) : (
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
+          <p className="text-sm text-[var(--muted)]">Демо-пополнение TON</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[0.5, 1, 2, 5].map((amount) => (
+              <button
+                key={amount}
+                type="button"
+                className="btn btn-soft px-3 py-2 text-sm"
+                onClick={() => onDeposit(amount)}
+              >
+                +{amount} TON
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {status ? (
+        <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
+          {status}
+        </p>
+      ) : null}
     </section>
   );
 }
