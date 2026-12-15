@@ -1,4 +1,4 @@
-import { adminPinFromRequest, isOperator } from "@/lib/admin";
+import { isOperator } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { getPlayer, setBalances, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
@@ -12,13 +12,12 @@ export async function POST(request: Request) {
     telegramId?: number;
     stars?: number;
     ton?: number;
-    pin?: string;
   } | null;
 
   if (
     !isOperator({
+      playerId: auth.player.id,
       telegramId: auth.player.telegramId,
-      pin: adminPinFromRequest(request, body?.pin),
       demo: auth.demo,
     })
   ) {
