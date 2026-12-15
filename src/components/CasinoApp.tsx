@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { EpicHome } from "@/components/EpicHome";
+import { LiveWinsRail } from "@/components/LiveWinsRail";
+import { RocketPlate } from "@/components/RocketPlate";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 import { loadClaimedGifts, saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
   | "home"
+  | "games"
   | "play"
   | "wallet"
   | "rating"
@@ -39,6 +42,13 @@ declare global {
         HapticFeedback?: { impactOccurred: (style: string) => void };
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
+        BackButton?: {
+          show: () => void;
+          hide: () => void;
+          onClick: (cb: () => void) => void;
+          offClick: (cb: () => void) => void;
+          isVisible?: boolean;
+        };
       };
     };
   }
@@ -195,9 +205,12 @@ export function CasinoApp() {
     setStatus("");
   }
 
+  const [returnTab, setReturnTab] = useState<TabId>("home");
+
   function openUpgrade(gift?: ClaimedGift | null) {
     haptic();
     const items = loadClaimedGifts();
+    setReturnTab(tab === "inventory" || tab === "games" ? tab : "home");
     setUpgradeGift(gift ?? items[0] ?? sampleInventoryGift());
     setTab("upgrade");
   }
@@ -207,6 +220,43 @@ export function CasinoApp() {
     setTab("home");
     setUpgradeGift(null);
   }
+
+  function leaveUpgrade() {
+    haptic();
+    setUpgradeGift(null);
+    setTab(returnTab);
+  }
+
+  useEffect(() => {
+    const back = window.Telegram?.WebApp?.BackButton;
+    if (!back) return;
+
+    const onBack = () => {
+      if (tab === "upgrade") {
+        haptic();
+        setUpgradeGift(null);
+        setTab(returnTab);
+        return;
+      }
+      if (tab !== "home") {
+        haptic();
+        setTab("home");
+        setUpgradeGift(null);
+      }
+    };
+
+    back.onClick(onBack);
+    if (tab === "home") {
+      back.hide();
+    } else {
+      back.show();
+    }
+
+    return () => {
+      back.offClick(onBack);
+      back.hide();
+    };
+  }, [tab, returnTab]);
 
   function onTopbarAvatarTap() {
     if (!isAdmin) return;
@@ -421,6 +471,14 @@ export function CasinoApp() {
       </header>
 
       {tab === "home" ? (
+        <HomeScreen
+          onOpenGame={openGame}
+          demo={Boolean(player.demo || payments?.demoMode)}
+          inTelegram={inTelegram}
+        />
+      ) : null}
+
+      {tab === "games" ? (
         <EpicHome
           onOpenGame={openGame}
           onOpenUpgrade={() => openUpgrade()}
@@ -431,7 +489,6 @@ export function CasinoApp() {
 
       {tab === "play" ? (
         <section className="fade-up px-4 pb-4">
-          <SectionBack onBack={goHome} />
           <div className="mb-3 flex gap-2">
             {(
               [
@@ -581,7 +638,6 @@ export function CasinoApp() {
           onTonCredited={(p) => setPlayer(p)}
           onStatus={setStatus}
           status={status}
-          onBack={goHome}
         />
       ) : null}
 
@@ -589,7 +645,6 @@ export function CasinoApp() {
         <Placeholder
           title="Рейтинг"
           text="Таблица лидеров появится здесь — топ по выигрышам за сутки."
-          onBack={goHome}
         />
       ) : null}
 
@@ -601,21 +656,19 @@ export function CasinoApp() {
           onAdminOpen={() => setAdminOpen(true)}
           onAdminClose={() => setAdminOpen(false)}
           onPlayerUpdate={(p) => setPlayer(p)}
-          onBack={goHome}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
         />
       ) : null}
 
       {tab === "upgrade" ? (
-        <UpgradeScreen gift={upgradeGift} onBack={goHome} onOpenInventory={() => setTab("inventory")} />
+        <UpgradeScreen gift={upgradeGift} onOpenInventory={() => setTab("inventory")} />
       ) : null}
 
       {tab === "invite" ? (
         <Placeholder
           title="Пригласить"
           text="Скоро: реферальная ссылка и бонусы за друзей."
-          onBack={goHome}
         />
       ) : null}
 
@@ -623,7 +676,6 @@ export function CasinoApp() {
         <Placeholder
           title="Награды"
           text="Скоро: ежедневные награды и задания."
-          onBack={goHome}
         />
       ) : null}
 
@@ -631,8 +683,8 @@ export function CasinoApp() {
         {(
           [
             ["inventory", "📦", "Инвентарь"],
-            ["invite", "👥", "Пригласить"],
             ["home", "🏠", "Главная"],
+            ["games", "🎮", "Игры"],
             ["rating", "🏆", "Рейтинг"],
             ["rewards", "🪙", "Награды"],
           ] as const
@@ -641,7 +693,9 @@ export function CasinoApp() {
             key={id}
             type="button"
             className={`nav-item ${
-              tab === id || (id === "home" && (tab === "play" || tab === "upgrade"))
+              tab === id ||
+              (id === "home" && tab === "play") ||
+              (id === "games" && tab === "upgrade")
                 ? "active"
                 : ""
             }`}
@@ -661,11 +715,109 @@ export function CasinoApp() {
   );
 }
 
-function SectionBack({ onBack }: { onBack: () => void }) {
+function HomeScreen({
+  onOpenGame,
+  demo,
+  inTelegram,
+}: {
+  onOpenGame: (id: GameId) => void;
+  demo: boolean;
+  inTelegram: boolean;
+}) {
   return (
-    <button type="button" className="section-back" onClick={onBack}>
-      <span aria-hidden>‹</span> Назад
-    </button>
+    <div className="fade-up">
+      <LiveWinsRail inTelegram={inTelegram} demo={demo} />
+
+      <div className="preview-stack">
+        <RocketPlate onOpenGame={() => onOpenGame("dice")} />
+
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background: "linear-gradient(105deg, #ffca28 0%, #ff8f00 48%, #2979ff 49%, #1565c0 100%)",
+          }}
+          onClick={() => onOpenGame("roulette")}
+        >
+          <span className="badge">PVP HUB</span>
+          <div className="preview-title">РУЛЕТКА</div>
+          <div className="preview-sub">Цвет и чётность · до ×35 на число</div>
+          <div className="absolute bottom-3 right-3 flex -space-x-2">
+            {["А", "М", "К"].map((letter, i) => (
+              <span
+                key={letter}
+                className="grid h-8 w-8 place-items-center rounded-full border-2 border-white/40 text-xs font-bold"
+                style={{
+                  background: i === 1 ? "#7c5cff" : "#263238",
+                  animation: `bob 2.6s ease-in-out ${i * 0.25}s infinite`,
+                }}
+              >
+                {letter}
+              </span>
+            ))}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="preview-card"
+          style={{
+            background: "linear-gradient(135deg, #b388ff 0%, #7c5cff 50%, #4527a0 100%)",
+          }}
+          onClick={() => onOpenGame("slots")}
+        >
+          <span className="badge badge-new">NEW</span>
+          <div className="preview-title">PLAY HUB</div>
+          <div className="preview-sub">Слоты · три барабана · джекпот ×25</div>
+          <div className="mt-3 flex gap-2">
+            {["✦", "★", "7"].map((s, i) => (
+              <span
+                key={s}
+                className="grid h-10 w-10 place-items-center rounded-xl bg-black/25 text-lg"
+                style={{ animation: `bob 2.2s ease-in-out ${i * 0.2}s infinite` }}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        </button>
+      </div>
+
+      <div className="promo-grid">
+        <div
+          className="promo"
+          style={{
+            background:
+              "radial-gradient(circle at 70% 20%, rgba(245,200,76,0.25), transparent 50%), #17171d",
+          }}
+        >
+          <div className="text-xs font-bold tracking-widest text-[var(--gold)]">FREE24</div>
+          <div className="mt-2 text-2xl" aria-hidden>
+            🪙
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Ежедневный бонус скоро</p>
+          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
+            FREE
+          </button>
+        </div>
+        <div
+          className="promo"
+          style={{
+            background:
+              "radial-gradient(circle at 30% 20%, rgba(255,107,181,0.28), transparent 55%), #17171d",
+          }}
+        >
+          <div className="text-xs font-bold tracking-widest text-[var(--pink)]">GIFTS</div>
+          <div className="mt-2 text-2xl" aria-hidden>
+            🎁
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">Подарки и кейсы — next</p>
+          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
+            FREE
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -694,7 +846,6 @@ function WalletScreen({
   onTonCredited,
   onStatus,
   status,
-  onBack,
 }: {
   payments: Payments | null;
   currency: Currency;
@@ -703,11 +854,9 @@ function WalletScreen({
   onTonCredited: (player: SessionPlayer) => void;
   onStatus: (msg: string) => void;
   status: string;
-  onBack: () => void;
 }) {
   return (
     <section className="fade-up px-4 pb-4">
-      <SectionBack onBack={onBack} />
       <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
       <div className="pay-tabs mb-4">
         <button
@@ -788,19 +937,10 @@ function WalletScreen({
   );
 }
 
-function Placeholder({
-  title,
-  text,
-  onBack,
-}: {
-  title: string;
-  text: string;
-  onBack: () => void;
-}) {
+function Placeholder({ title, text }: { title: string; text: string }) {
   return (
-    <section className="fade-up px-4 py-4 text-center">
-      <SectionBack onBack={onBack} />
-      <h2 className="mt-4 text-xl font-bold">{title}</h2>
+    <section className="fade-up px-4 py-10 text-center">
+      <h2 className="text-xl font-bold">{title}</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">{text}</p>
     </section>
   );
@@ -813,7 +953,6 @@ function InventoryScreen({
   onAdminOpen,
   onAdminClose,
   onPlayerUpdate,
-  onBack,
   onUpgrade,
   onStatus,
 }: {
@@ -823,7 +962,6 @@ function InventoryScreen({
   onAdminOpen: () => void;
   onAdminClose: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
-  onBack: () => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
 }) {
@@ -852,7 +990,6 @@ function InventoryScreen({
 
   return (
     <section className="fade-up px-4 pb-4 pt-1">
-      <SectionBack onBack={onBack} />
       <h2 className="section-title">Ваши подарки</h2>
 
       <div className="inventory-tip">
@@ -917,14 +1054,14 @@ function InventoryScreen({
                     className="btn gift-btn gift-btn-sell"
                     onClick={() => flashMsg(`Продажа ${price.toFixed(2)} — скоро`)}
                   >
-                    Продать {price.toFixed(2)} <TonIcon size={12} />
+                    Продать <TonIcon size={11} />
                   </button>
                   <button
                     type="button"
                     className="btn gift-btn gift-btn-upgrade"
                     onClick={() => onUpgrade(g)}
                   >
-                    <span aria-hidden>📈</span> Улучшить
+                    Улучшить
                   </button>
                 </div>
               </article>
@@ -943,11 +1080,9 @@ function InventoryScreen({
 
 function UpgradeScreen({
   gift,
-  onBack,
   onOpenInventory,
 }: {
   gift: ClaimedGift | null;
-  onBack: () => void;
   onOpenInventory: () => void;
 }) {
   const [chance, setChance] = useState(24);
@@ -977,7 +1112,6 @@ function UpgradeScreen({
   if (!gift) {
     return (
       <section className="fade-up px-4 pb-4 pt-1">
-        <SectionBack onBack={onBack} />
         <h2 className="section-title">Улучшение</h2>
         <p className="mt-6 text-center text-sm text-[var(--muted)]">
           Выберите подарок в инвентаре
@@ -991,7 +1125,6 @@ function UpgradeScreen({
 
   return (
     <section className="fade-up px-4 pb-4 pt-1">
-      <SectionBack onBack={onBack} />
       <h2 className="section-title">Улучшение</h2>
       <p className="section-sub">Выбери подарок мечты</p>
 
