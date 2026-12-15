@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { beginCell } from "@ton/core";
 import { THEME, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
 import type { SessionPlayer } from "@/lib/types";
+import { TonIcon } from "@/components/TonIcon";
 
 const TON_AMOUNTS = [0.1, 0.5, 1, 2, 5];
 
@@ -134,7 +135,7 @@ export function TonDepositPanel({
           className="connect-wallet-btn"
           onClick={() => void connectWallet()}
         >
-          <span className="connect-wallet-diamond" aria-hidden />
+          <TonIcon size={18} />
           Подключить кошелёк
         </button>
       </div>
@@ -149,7 +150,7 @@ export function TonDepositPanel({
     <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 rounded-full bg-black/30 px-3 py-2 text-sm">
-          <span className="connect-wallet-diamond shrink-0" aria-hidden />
+          <TonIcon size={16} className="shrink-0" />
           <span className="truncate font-medium">
             {address ? shortAddress(address) : "Кошелёк подключён"}
           </span>

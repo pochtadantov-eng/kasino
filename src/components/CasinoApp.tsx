@@ -717,7 +717,7 @@ function WalletScreen({
           className={`pay-tab ${currency === "ton" ? "active" : ""}`}
           onClick={() => setCurrency("ton")}
         >
-          <span className="connect-wallet-diamond" aria-hidden />
+          <TonIcon size={14} />
           TON
         </button>
         <button
@@ -725,7 +725,7 @@ function WalletScreen({
           className={`pay-tab ${currency === "stars" ? "active" : ""}`}
           onClick={() => setCurrency("stars")}
         >
-          <span aria-hidden>★</span>
+          <StarIcon size={14} />
           Stars
         </button>
       </div>
