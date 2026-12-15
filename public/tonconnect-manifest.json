@@ -1,5 +1,7 @@
 {
-  "url": "https://example.com",
+  "url": "https://kasino.apps.grok.bot",
   "name": "Kasino",
-  "iconUrl": "https://example.com/icon.png"
+  "iconUrl": "https://kasino.apps.grok.bot/icon-192.png",
+  "termsOfUseUrl": "https://kasino.apps.grok.bot",
+  "privacyPolicyUrl": "https://kasino.apps.grok.bot"
 }
