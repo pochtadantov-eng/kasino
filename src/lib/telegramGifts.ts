@@ -173,88 +173,53 @@ export function preloadImage(url: string, timeoutMs = 1800): Promise<string> {
   });
 }
 
-export async function createReadyLiveWin(): Promise<LiveWin> {
-  const win = createRandomLiveWin();
-  if (win.kind !== "gift" || !win.imageUrl) return win;
-
-  try {
-    await preloadImage(win.imageUrl, 1600);
-    return win;
-  } catch {
-    if (win.thumbUrl) {
-      try {
-        await preloadImage(win.thumbUrl, 1200);
-        return { ...win, imageUrl: win.thumbUrl };
-      } catch {
-        /* fall through */
-      }
-    }
-    // Skip broken gift — fall back to a medium Stars drop so the rail never shows empty cards
-    return createStarsWin(win.player);
-  }
-}
-
-function createStarsWin(player: string): LiveWin {
+function createEnhancedGiftWin(player?: string): LiveWin {
   winSeq += 1;
-  const amount = pick([3, 5, 7, 8, 10, 12, 15]);
+  const tier = pickTier();
+  const pool = BY_TIER[tier];
+  const collection = pick(pool.length ? pool : BY_TIER.common);
+  const model = pick(collection.models);
+  // Only colorful patterned Fragment backdrops — no plain/black “ordinary” tiles
+  const backdrops = GIFT_BACKDROPS.filter((b) => b.tone === "color");
+  const backdrop = pick(backdrops.length ? backdrops : GIFT_BACKDROPS);
+  const nftId = randInt(1, collection.maxId);
   return {
     id: `w-${winSeq}-${Date.now()}`,
-    kind: "stars",
-    player,
-    bg: "linear-gradient(145deg,#ffd54f,#ff8a00)",
+    kind: "gift",
+    player: player ?? pick(NAMES),
+    bg: backdrop.bg,
     tone: "color",
-    title: `+${amount}`,
-    subtitle: "Stars",
+    title: model,
+    subtitle: collection.name,
+    nft: true,
+    nftId,
+    // Always Fragment .small.jpg (patterned backdrop) — never collection thumb on black
+    imageUrl: giftImageUrl(collection.slug, nftId),
+    thumbUrl: giftThumbUrl(collection.slug),
   };
+}
+
+export async function createReadyLiveWin(): Promise<LiveWin> {
+  // Retry a few enhanced gifts until a patterned .small.jpg loads
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const win = createEnhancedGiftWin();
+    if (!win.imageUrl) continue;
+    try {
+      await preloadImage(win.imageUrl, 1600);
+      return win;
+    } catch {
+      /* try another NFT */
+    }
+  }
+  // Last resort: still a gift card (may flash until image recovers)
+  return createEnhancedGiftWin();
 }
 
 export function createRandomLiveWin(): LiveWin {
-  winSeq += 1;
-  const roll = Math.random();
-  const player = pick(NAMES);
-
-  // ~72% gifts (mostly cheap), ~18% stars, ~10% ton — medium amounts
-  if (roll < 0.72) {
-    const tier = pickTier();
-    const pool = BY_TIER[tier];
-    const collection = pick(pool.length ? pool : BY_TIER.common);
-    const model = pick(collection.models);
-    const preferBlack = Math.random() < 0.38;
-    const backdrops = GIFT_BACKDROPS.filter((b) => (preferBlack ? b.tone === "black" : b.tone === "color"));
-    const backdrop = pick(backdrops.length ? backdrops : GIFT_BACKDROPS);
-    const nftId = randInt(1, collection.maxId);
-    return {
-      id: `w-${winSeq}-${Date.now()}`,
-      kind: "gift",
-      player,
-      bg: backdrop.bg,
-      tone: backdrop.tone,
-      title: model,
-      subtitle: collection.name,
-      nft: true,
-      nftId,
-      imageUrl: giftImageUrl(collection.slug, nftId),
-      thumbUrl: giftThumbUrl(collection.slug),
-    };
-  }
-
-  if (roll < 0.9) {
-    return createStarsWin(player);
-  }
-
-  const ton = pick([0.05, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25]);
-  return {
-    id: `w-${winSeq}-${Date.now()}`,
-    kind: "ton",
-    player,
-    bg: "linear-gradient(145deg,#2d83ec,#1a4f9c)",
-    tone: "color",
-    title: `+${ton}`,
-    subtitle: "TON",
-  };
+  // Live rail: only enhanced NFT gifts with patterned backgrounds
+  return createEnhancedGiftWin();
 }
 
 export function seedLiveWins(count = 8): LiveWin[] {
-  // Prefer Fragment .small.jpg from the start so every NFT tile shares the same frame size
-  return Array.from({ length: count }, () => createRandomLiveWin());
+  return Array.from({ length: count }, () => createEnhancedGiftWin());
 }

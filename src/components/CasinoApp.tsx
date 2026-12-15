@@ -349,10 +349,6 @@ export function CasinoApp() {
       {tab === "home" ? (
         <HomeScreen
           onOpenGame={openGame}
-          onGiftClaimed={(gift) => {
-            haptic();
-            setStatus(`NFT забран: ${gift.model} #${gift.nftId}`);
-          }}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
@@ -560,12 +556,10 @@ export function CasinoApp() {
 
 function HomeScreen({
   onOpenGame,
-  onGiftClaimed,
   demo,
   inTelegram,
 }: {
   onOpenGame: (id: GameId) => void;
-  onGiftClaimed?: (gift: ClaimedGift) => void;
   demo: boolean;
   inTelegram: boolean;
 }) {
@@ -574,7 +568,7 @@ function HomeScreen({
       <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
       <div className="preview-stack">
-        <RocketPlate onOpenGame={() => onOpenGame("dice")} onClaimed={onGiftClaimed} />
+        <RocketPlate onOpenGame={() => onOpenGame("dice")} />
 
         <button
           type="button"
@@ -789,13 +783,9 @@ function InventoryScreen() {
   return (
     <section className="fade-up px-4 py-6">
       <h2 className="text-xl font-bold">Инвентарь</h2>
-      <p className="mt-1 text-sm text-[var(--muted)]">
-        NFT с ракетки — забери подарок после взрыва
-      </p>
+      <p className="mt-1 text-sm text-[var(--muted)]">Ваши предметы и награды</p>
       {items.length === 0 ? (
-        <p className="mt-10 text-center text-sm text-[var(--muted)]">
-          Пока пусто. Смотри плашку РАКЕТКА на главной.
-        </p>
+        <p className="mt-10 text-center text-sm text-[var(--muted)]">Пока пусто</p>
       ) : (
         <div className="inventory-grid mt-4">
           {items.map((g) => (

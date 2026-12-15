@@ -119,7 +119,8 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             loading="eager"
             decoding="async"
             onError={() => {
-              if (win.thumbUrl && src !== win.thumbUrl) setSrc(win.thumbUrl);
+              // Never fall back to black collection thumbs — hide broken patterned NFT
+              setSrc("");
             }}
           />
         ) : win.kind === "ton" ? (
