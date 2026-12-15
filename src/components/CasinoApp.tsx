@@ -13,11 +13,12 @@ import {
   saveClaimedGift,
   type ClaimedGift,
 } from "@/lib/claimedGifts";
+import { giftImageUrl, sharpenGiftUrl } from "@/lib/telegramGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
   | "home"
-  | "games"
+  | "hub"
   | "play"
   | "wallet"
   | "rating"
@@ -218,10 +219,15 @@ export function CasinoApp() {
 
   const [returnTab, setReturnTab] = useState<TabId>("home");
 
+  function openPlayHub() {
+    haptic();
+    setTab("hub");
+  }
+
   function openUpgrade(gift?: ClaimedGift | null) {
     haptic();
     const items = loadClaimedGifts();
-    setReturnTab(tab === "inventory" || tab === "games" ? tab : "home");
+    setReturnTab(tab === "inventory" || tab === "hub" ? tab : "home");
     setUpgradeGift(gift ?? items[0] ?? sampleInventoryGift());
     setTab("upgrade");
   }
@@ -484,12 +490,13 @@ export function CasinoApp() {
       {tab === "home" ? (
         <HomeScreen
           onOpenGame={openGame}
+          onOpenPlayHub={openPlayHub}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
       ) : null}
 
-      {tab === "games" ? (
+      {tab === "hub" ? (
         <EpicHome
           onOpenGame={openGame}
           onOpenUpgrade={() => openUpgrade()}
@@ -699,8 +706,8 @@ export function CasinoApp() {
         {(
           [
             ["inventory", "📦", "Инвентарь"],
+            ["invite", "👥", "Пригласить"],
             ["home", "🏠", "Главная"],
-            ["games", "🎮", "Игры"],
             ["rating", "🏆", "Рейтинг"],
             ["rewards", "🪙", "Награды"],
           ] as const
@@ -710,8 +717,7 @@ export function CasinoApp() {
             type="button"
             className={`nav-item ${
               tab === id ||
-              (id === "home" && tab === "play") ||
-              (id === "games" && tab === "upgrade")
+              (id === "home" && (tab === "play" || tab === "hub" || tab === "upgrade" || tab === "wallet"))
                 ? "active"
                 : ""
             }`}
@@ -733,10 +739,12 @@ export function CasinoApp() {
 
 function HomeScreen({
   onOpenGame,
+  onOpenPlayHub,
   demo,
   inTelegram,
 }: {
   onOpenGame: (id: GameId) => void;
+  onOpenPlayHub: () => void;
   demo: boolean;
   inTelegram: boolean;
 }) {
@@ -780,11 +788,11 @@ function HomeScreen({
           style={{
             background: "linear-gradient(135deg, #b388ff 0%, #7c5cff 50%, #4527a0 100%)",
           }}
-          onClick={() => onOpenGame("slots")}
+          onClick={onOpenPlayHub}
         >
           <span className="badge badge-new">NEW</span>
           <div className="preview-title">PLAY HUB</div>
-          <div className="preview-sub">Слоты · три барабана · джекпот ×25</div>
+          <div className="preview-sub">Улучшение · Race · Mines · Spins · Plinko</div>
           <div className="mt-3 flex gap-2">
             {["✦", "★", "7"].map((s, i) => (
               <span
@@ -837,21 +845,49 @@ function HomeScreen({
   );
 }
 
-function giftSellPrice(gift: ClaimedGift): number {
+function giftSellPrice(gift: ClaimedGift, floors?: Record<string, number>): number {
+  const floor = floors?.[gift.slug.toLowerCase()];
+  if (typeof floor === "number" && floor > 0) return Math.round(floor * 100) / 100;
   return Math.round(gift.multiplier * 10 * 100) / 100;
 }
 
 function sampleInventoryGift(): ClaimedGift {
   return {
-    id: `sample_lootbag_${Date.now()}`,
-    slug: "lootbag",
-    name: "Loot Bag",
-    model: "Onyx Black",
+    id: `sample_scaredcat_${Date.now()}`,
+    slug: "scaredcat",
+    name: "Scared Cat",
+    model: "Midnight",
     nftId: 128,
-    imageUrl: "https://nft.fragment.com/gift/lootbag-128.small.jpg",
-    multiplier: 35.82,
+    imageUrl: giftImageUrl("scaredcat", 128, "large"),
+    multiplier: 33.68,
     claimedAt: Date.now(),
   };
+}
+
+function GiftArt({
+  url,
+  className,
+  sizes = "(max-width: 480px) 45vw, 180px",
+}: {
+  url: string;
+  className?: string;
+  sizes?: string;
+}) {
+  const large = sharpenGiftUrl(url, "large");
+  const medium = sharpenGiftUrl(url, "medium");
+  const webp = sharpenGiftUrl(url, "webp");
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={large}
+      srcSet={`${medium} 360w, ${large} 720w, ${webp} 1080w`}
+      sizes={sizes}
+      alt=""
+      className={className}
+      loading="lazy"
+      decoding="async"
+    />
+  );
 }
 
 function WalletScreen({
@@ -988,6 +1024,8 @@ function InventoryScreen({
   onStatus: (msg: string) => void;
 }) {
   const [items, setItems] = useState<ClaimedGift[]>([]);
+  const [floors, setFloors] = useState<Record<string, number>>({});
+  const [floorSource, setFloorSource] = useState<string>("");
   const [flash, setFlash] = useState("");
   const [sheet, setSheet] = useState<null | { kind: "sell" | "withdraw" | "admin-pin"; gift?: ClaimedGift }>(
     null,
@@ -998,16 +1036,44 @@ function InventoryScreen({
   const adminUnlocked = isAdmin || adminGranted;
 
   useEffect(() => {
-    let list = loadClaimedGifts();
+    function withSharpArt(list: ClaimedGift[]) {
+      return list.map((g) => ({ ...g, imageUrl: sharpenGiftUrl(g.imageUrl, "large") }));
+    }
+    let list = withSharpArt(loadClaimedGifts());
     if (list.length === 0) {
-      list = saveClaimedGift(sampleInventoryGift());
+      list = withSharpArt(saveClaimedGift(sampleInventoryGift()));
     }
     setItems(list);
-    const onStorage = () => setItems(loadClaimedGifts());
+    const onStorage = () => setItems(withSharpArt(loadClaimedGifts()));
     window.addEventListener("storage", onStorage);
-    const timer = window.setInterval(() => setItems(loadClaimedGifts()), 1200);
+    const timer = window.setInterval(() => setItems(withSharpArt(loadClaimedGifts())), 1200);
     return () => {
       window.removeEventListener("storage", onStorage);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadFloors() {
+      try {
+        const res = await fetch("/api/gifts/floors");
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          floors?: Record<string, number>;
+          source?: string;
+        };
+        if (cancelled || !data.floors) return;
+        setFloors(data.floors);
+        setFloorSource(data.source === "portals" ? "Portals" : data.source || "");
+      } catch {
+        /* keep fallback prices */
+      }
+    }
+    void loadFloors();
+    const timer = window.setInterval(() => void loadFloors(), 5 * 60 * 1000);
+    return () => {
+      cancelled = true;
       window.clearInterval(timer);
     };
   }, []);
@@ -1016,6 +1082,10 @@ function InventoryScreen({
     setFlash(msg);
     onStatus(msg);
     window.setTimeout(() => setFlash(""), 3200);
+  }
+
+  function priceOf(gift: ClaimedGift) {
+    return giftSellPrice(gift, floors);
   }
 
   function requestAdmin() {
@@ -1067,7 +1137,7 @@ function InventoryScreen({
   }
 
   function confirmSell(gift: ClaimedGift) {
-    const price = giftSellPrice(gift);
+    const price = priceOf(gift);
     const next = removeClaimedGift(gift.id);
     setItems(next);
     setSheet(null);
@@ -1084,6 +1154,11 @@ function InventoryScreen({
   return (
     <section className="fade-up px-4 pb-4 pt-1">
       <h2 className="section-title">Ваши подарки</h2>
+      {floorSource ? (
+        <p className="mb-2 text-[11px] text-[var(--muted)]">
+          Цены · floor {floorSource} (TON)
+        </p>
+      ) : null}
 
       <div className="inventory-tip">
         <div className="inventory-tip-copy">
@@ -1120,12 +1195,11 @@ function InventoryScreen({
       ) : (
         <div className="gift-card-list mt-3">
           {items.map((g) => {
-            const price = giftSellPrice(g);
+            const price = priceOf(g);
             return (
               <article key={g.id} className="gift-card">
                 <div className="gift-card-media">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g.imageUrl} alt="" />
+                  <GiftArt url={g.imageUrl} />
                   <span className="gift-card-price">
                     {price.toFixed(2)} <TonIcon size={12} />
                   </span>
@@ -1185,7 +1259,13 @@ function InventoryScreen({
                 <p className="inv-sheet-text">
                   {sheet.gift.name} · {sheet.gift.model}
                   <br />
-                  Получите {giftSellPrice(sheet.gift).toFixed(2)} TON на баланс
+                  Получите {priceOf(sheet.gift).toFixed(2)} TON на баланс
+                  {floorSource ? (
+                    <>
+                      <br />
+                      <span className="text-[11px]">Floor {floorSource}</span>
+                    </>
+                  ) : null}
                 </p>
                 <button
                   type="button"
@@ -1323,8 +1403,7 @@ function UpgradeScreen({
             />
           </svg>
           <div className="upgrade-ring-core">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={gift.imageUrl} alt="" />
+            <GiftArt url={gift.imageUrl} sizes="120px" />
             <span className="upgrade-ring-pct">{chance}%</span>
           </div>
         </div>

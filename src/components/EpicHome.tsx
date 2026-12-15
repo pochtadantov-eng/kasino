@@ -5,9 +5,9 @@ import { LiveWinsRail } from "@/components/LiveWinsRail";
 
 type GameId = "slots" | "roulette" | "dice";
 
-const UPGRADE_GIFT = "https://nft.fragment.com/gift/nekohelmet-128.small.jpg";
-const CASE_GIFT = "https://nft.fragment.com/gift/homemadecake-88.small.jpg";
-const RING_GIFT = "https://nft.fragment.com/gift/heartlocket-64.small.jpg";
+const UPGRADE_GIFT = "https://nft.fragment.com/gift/nekohelmet-128.large.jpg";
+const CASE_GIFT = "https://nft.fragment.com/gift/homemadecake-88.large.jpg";
+const RING_GIFT = "https://nft.fragment.com/gift/heartlocket-64.large.jpg";
 
 export function EpicHome({
   onOpenGame,
