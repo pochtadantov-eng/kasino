@@ -1393,8 +1393,14 @@ body {
 }
 
 .upgrade-gauge-needle {
+  transform-box: view-box;
   transform-origin: 130px 130px;
-  transition: transform 2.1s cubic-bezier(0.12, 0.7, 0.1, 1);
+  transition: transform 0.35s ease;
+  will-change: transform;
+}
+
+.upgrade-gauge-needle.is-spinning {
+  transition-timing-function: cubic-bezier(0.08, 0.72, 0.08, 1);
 }
 
 .upgrade-gauge-num {
@@ -1404,16 +1410,10 @@ body {
   font-family: inherit;
 }
 
-.upgrade-gauge-needle line {
-  stroke: #c4b5fd;
-  stroke-width: 3.5;
-  stroke-linecap: round;
-}
-
 .upgrade-gauge-hub {
-  fill: #ddd6fe;
+  fill: #ede9fe;
   stroke: #7c3aed;
-  stroke-width: 2;
+  stroke-width: 2.5;
 }
 
 .upgrade-gauge-core {
@@ -1625,6 +1625,23 @@ body {
   font-size: 13px;
   font-weight: 700;
   color: var(--gold);
+}
+
+.upgrade-epic-result.is-win {
+  color: #4ade80;
+}
+
+.upgrade-epic-result.is-lose {
+  color: #f87171;
+}
+
+.upgrade-epic-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--muted);
 }
 
 .upgrade-pick-sheet {

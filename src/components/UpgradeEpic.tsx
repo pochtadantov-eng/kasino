@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ensureStarterGifts,
+  removeClaimedGift,
+  saveClaimedGift,
   type ClaimedGift,
 } from "@/lib/claimedGifts";
 import {
@@ -25,6 +27,10 @@ const PRESETS: Preset[] = [
   { kind: "pct", label: "75%", chance: 75, mult: 1.3 },
 ];
 
+const SPIN_MS = 3200;
+const CX = 130;
+const CY = 130;
+
 export type UpgradeTarget = {
   slug: string;
   name: string;
@@ -43,6 +49,24 @@ function pickTarget(collection: GiftCollection): UpgradeTarget {
     nftId,
     imageUrl: giftImageUrl(collection.slug, nftId, "large"),
   };
+}
+
+/** Green win sector centered at bottom (180°), span = chance% of the circle. */
+function greenSector(chance: number) {
+  const span = (Math.max(0, Math.min(100, chance)) / 100) * 360;
+  const start = 180 - span / 2;
+  const end = 180 + span / 2;
+  return { span, start, end };
+}
+
+function normDeg(deg: number) {
+  return ((deg % 360) + 360) % 360;
+}
+
+function inGreenZone(landDeg: number, chance: number) {
+  const { start, end } = greenSector(chance);
+  const d = normDeg(landDeg);
+  return d >= start && d <= end;
 }
 
 function GiftThumb({ url, className }: { url: string; className?: string }) {
@@ -78,11 +102,20 @@ export function UpgradeEpic({
   const [spinning, setSpinning] = useState(false);
   const [needleDeg, setNeedleDeg] = useState(0);
   const [result, setResult] = useState("");
+  const [resultKind, setResultKind] = useState<"win" | "lose" | "">("");
+  const spinTimer = useRef<number | null>(null);
 
   useEffect(() => {
     setSource(initialGift);
     setResult("");
+    setResultKind("");
   }, [initialGift?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (spinTimer.current) window.clearTimeout(spinTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (sheet === "source") setInventory(ensureStarterGifts());
@@ -100,45 +133,79 @@ export function UpgradeEpic({
     const r = 88;
     const circ = 2 * Math.PI * r;
     const len = (Math.max(0, Math.min(100, chance)) / 100) * circ;
-    // Center the win sector at the bottom (180deg in SVG after -90 rotate → bottom)
     const offset = (circ - len) / 2;
-    return { circ, len, offset, r };
+    return { circ, len, offset };
   }, [chance]);
 
   function selectPreset(next: Preset) {
-    if (!source) return;
+    if (!source || busy) return;
     setPreset(next);
     setResult("");
-    // Point needle at the start of the green sector (visual cue)
-    const span = (next.chance / 100) * 360;
-    setNeedleDeg(180 - span / 2);
+    setResultKind("");
+    // Park needle just before the green zone
+    const { start } = greenSector(next.chance);
+    setNeedleDeg(start);
+  }
+
+  function applyWin(src: ClaimedGift, tgt: UpgradeTarget, mult: number) {
+    removeClaimedGift(src.id);
+    const prize: ClaimedGift = {
+      id: `up_${tgt.slug}_${tgt.nftId}_${Date.now()}`,
+      slug: tgt.slug,
+      name: tgt.name,
+      model: tgt.model,
+      nftId: tgt.nftId,
+      imageUrl: tgt.imageUrl,
+      multiplier: Number((src.multiplier * mult).toFixed(2)),
+      claimedAt: Date.now(),
+    };
+    saveClaimedGift(prize);
+    setSource(prize);
+    setTarget(null);
+    setPreset(null);
+    return prize;
+  }
+
+  function applyLose(src: ClaimedGift) {
+    removeClaimedGift(src.id);
+    setSource(null);
+    setTarget(null);
+    setPreset(null);
   }
 
   function rollUpgrade() {
     if (!ready || !source || !target || !preset || busy) return;
+
     setBusy(true);
     setSpinning(true);
     setResult("");
-    const win = Math.random() * 100 < preset.chance;
-    const span = (preset.chance / 100) * 360;
-    const landInGreen = 180 - span / 2 + Math.random() * span;
-    const landMiss =
-      Math.random() < 0.5
-        ? (180 + span / 2 + Math.random() * (360 - span)) % 360
-        : (180 - span / 2 - Math.random() * (360 - span) + 360) % 360;
-    const land = win ? landInGreen : landMiss;
-    const turns = 4 + Math.floor(Math.random() * 3);
-    setNeedleDeg(turns * 360 + land);
+    setResultKind("");
 
-    window.setTimeout(() => {
+    // Random stop anywhere on the dial — win only if tip lands in green.
+    const land = Math.random() * 360;
+    const win = inGreenZone(land, preset.chance);
+    const turns = 5 + Math.floor(Math.random() * 4); // 5–8 full spins
+    const from = needleDeg;
+    // Always spin forward from current angle so CSS transition animates smoothly
+    const base = Math.ceil(from / 360) * 360;
+    const finalDeg = base + turns * 360 + land;
+    setNeedleDeg(finalDeg);
+
+    if (spinTimer.current != null) window.clearTimeout(spinTimer.current);
+    spinTimer.current = window.setTimeout(() => {
       setSpinning(false);
-      setResult(
-        win
-          ? `Успех! Цель: ${target.name} · ×${preset.mult.toFixed(2)}`
-          : "Не повезло — подарок остаётся у вас",
-      );
+      if (win) {
+        const prize = applyWin(source, target, preset.mult);
+        setResult(`Выигрыш! ${prize.name} · ×${prize.multiplier.toFixed(2)}`);
+        setResultKind("win");
+      } else {
+        applyLose(source);
+        setResult("Проигрыш — подарок сгорел");
+        setResultKind("lose");
+      }
       setBusy(false);
-    }, 2200);
+      spinTimer.current = null;
+    }, SPIN_MS);
   }
 
   const ctaLabel = !source
@@ -148,21 +215,24 @@ export function UpgradeEpic({
       : !preset
         ? "Выберите шанс"
         : busy
-          ? "Улучшаем…"
+          ? "Крутим…"
           : "Улучшить";
 
   return (
     <section className="upgrade-epic fade-up">
       <div className="upgrade-gauge" aria-hidden>
-        {/* Extra viewBox margin so 0 / 50 / 100 sit outside the ring */}
         <svg viewBox="0 0 260 260" className="upgrade-gauge-svg">
           <defs>
             <linearGradient id="upgrade-green" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#16a34a" />
               <stop offset="100%" stopColor="#4ade80" />
             </linearGradient>
-            <filter id="upgrade-glow" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="2.5" result="b" />
+            <linearGradient id="upgrade-needle" x1="0%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stopColor="#a78bfa" />
+              <stop offset="100%" stopColor="#f5f3ff" />
+            </linearGradient>
+            <filter id="upgrade-glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="2.2" result="b" />
               <feMerge>
                 <feMergeNode in="b" />
                 <feMergeNode in="SourceGraphic" />
@@ -170,14 +240,12 @@ export function UpgradeEpic({
             </filter>
           </defs>
 
-          {/* Track — centered in padded viewBox */}
-          <circle cx="130" cy="130" r="88" className="upgrade-gauge-track" />
+          <circle cx={CX} cy={CY} r="88" className="upgrade-gauge-track" />
 
-          {/* Chance arc (bottom-centered) */}
           {chance > 0 ? (
             <circle
-              cx="130"
-              cy="130"
+              cx={CX}
+              cy={CY}
               r="88"
               className="upgrade-gauge-arc"
               style={{
@@ -187,29 +255,23 @@ export function UpgradeEpic({
             />
           ) : null}
 
-          {/* Tick marks — same short length all around (incl. 0 / 50 / 100) */}
           {Array.from({ length: 40 }, (_, i) => {
             const a = (i / 40) * Math.PI * 2 - Math.PI / 2;
             const inner = 83;
             const outer = 88;
-            const x1 = 130 + Math.cos(a) * inner;
-            const y1 = 130 + Math.sin(a) * inner;
-            const x2 = 130 + Math.cos(a) * outer;
-            const y2 = 130 + Math.sin(a) * outer;
             return (
               <line
                 key={i}
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
+                x1={CX + Math.cos(a) * inner}
+                y1={CY + Math.sin(a) * inner}
+                x2={CX + Math.cos(a) * outer}
+                y2={CY + Math.sin(a) * outer}
                 className="upgrade-gauge-tick"
               />
             );
           })}
 
-          {/* Scale labels outside the ring */}
-          <text x="130" y="22" textAnchor="middle" className="upgrade-gauge-num">
+          <text x={CX} y="22" textAnchor="middle" className="upgrade-gauge-num">
             100
           </text>
           <text x="22" y="134" textAnchor="middle" className="upgrade-gauge-num">
@@ -218,17 +280,36 @@ export function UpgradeEpic({
           <text x="238" y="134" textAnchor="middle" className="upgrade-gauge-num">
             50
           </text>
-          <text x="130" y="248" textAnchor="middle" className="upgrade-gauge-num">
+          <text x={CX} y="248" textAnchor="middle" className="upgrade-gauge-num">
             0
           </text>
 
-          {/* Needle */}
+          {/* Spinner arrow — points up at 0°, rotates clockwise */}
           <g
             className={`upgrade-gauge-needle${spinning ? " is-spinning" : ""}`}
-            style={{ transform: `rotate(${needleDeg}deg)` }}
+            style={{
+              transform: `rotate(${needleDeg}deg)`,
+              transitionDuration: spinning ? `${SPIN_MS}ms` : "0.35s",
+            }}
           >
-            <line x1="130" y1="130" x2="130" y2="48" filter="url(#upgrade-glow)" />
-            <circle cx="130" cy="130" r="6" className="upgrade-gauge-hub" />
+            <line
+              x1={CX}
+              y1={CY + 18}
+              x2={CX}
+              y2={CY - 72}
+              stroke="url(#upgrade-needle)"
+              strokeWidth="4"
+              strokeLinecap="round"
+              filter="url(#upgrade-glow)"
+            />
+            <polygon
+              points={`${CX},${CY - 86} ${CX - 9},${CY - 68} ${CX + 9},${CY - 68}`}
+              fill="#ede9fe"
+              stroke="#7c3aed"
+              strokeWidth="1.2"
+              filter="url(#upgrade-glow)"
+            />
+            <circle cx={CX} cy={CY} r="8" className="upgrade-gauge-hub" />
           </g>
         </svg>
 
@@ -264,7 +345,8 @@ export function UpgradeEpic({
         <button
           type="button"
           className={`upgrade-slot${source ? " is-filled" : " is-active"}`}
-          onClick={() => setSheet("source")}
+          onClick={() => !busy && setSheet("source")}
+          disabled={busy}
         >
           {source ? (
             <>
@@ -285,7 +367,7 @@ export function UpgradeEpic({
           type="button"
           className="upgrade-slot-arrow"
           aria-label="Дальше"
-          disabled={!source}
+          disabled={!source || busy}
           onClick={() => source && setSheet("target")}
         >
           →
@@ -294,8 +376,8 @@ export function UpgradeEpic({
         <button
           type="button"
           className={`upgrade-slot${target ? " is-filled" : source ? " is-active" : ""}`}
-          onClick={() => source && setSheet("target")}
-          disabled={!source}
+          onClick={() => source && !busy && setSheet("target")}
+          disabled={!source || busy}
         >
           {target ? (
             <>
@@ -319,7 +401,7 @@ export function UpgradeEpic({
             key={p.label}
             type="button"
             className={`upgrade-preset${preset?.label === p.label ? " is-on" : ""}`}
-            disabled={!source}
+            disabled={!source || busy}
             onClick={() => selectPreset(p)}
           >
             {p.label}
@@ -337,8 +419,18 @@ export function UpgradeEpic({
       </button>
 
       {result ? (
-        <p className="upgrade-epic-result" role="status">
+        <p
+          className={`upgrade-epic-result${resultKind === "lose" ? " is-lose" : ""}${
+            resultKind === "win" ? " is-win" : ""
+          }`}
+          role="status"
+        >
           {result}
+        </p>
+      ) : chance > 0 && !busy ? (
+        <p className="upgrade-epic-hint">
+          Стрелка крутится и останавливается случайно · зелёная зона {chance}% — выигрыш, мимо —
+          подарок сгорает
         </p>
       ) : null}
 
@@ -379,6 +471,7 @@ export function UpgradeEpic({
                           setSource(g);
                           setPreset(null);
                           setResult("");
+                          setResultKind("");
                           setNeedleDeg(0);
                           setSheet(null);
                         }}
@@ -393,7 +486,7 @@ export function UpgradeEpic({
             ) : (
               <>
                 <h3 className="inv-sheet-title">Цель улучшения</h3>
-                <p className="inv-sheet-text">Или выберите пресет шанса ниже</p>
+                <p className="inv-sheet-text">Выберите приз при попадании в зелёную зону</p>
                 <div className="upgrade-pick-grid">
                   {targets.map((t) => (
                     <button
