@@ -193,27 +193,24 @@ body {
 
 .live-win-media {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 72px;
-  width: 78px;
-  display: grid;
-  place-items: center;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
   overflow: hidden;
 }
 
-/* Same medium-large photo box for every gift (mark “1” size) */
+/* Gift patterned backdrop fills the whole plate edge-to-edge */
 .live-win-img {
-  width: 72px;
-  height: 72px;
-  max-width: 72px;
-  max-height: 72px;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   object-fit: cover;
   object-position: center center;
   border-radius: 0;
   display: block;
-  background: #0c0c10;
+  background: transparent;
   transform: none;
 }
 
@@ -245,15 +242,16 @@ body {
   right: 0;
   bottom: 0;
   z-index: 2;
-  height: 32px;
-  min-height: 32px;
-  max-height: 32px;
-  padding: 4px 4px 5px;
+  height: 30px;
+  min-height: 30px;
+  max-height: 30px;
+  padding: 8px 4px 5px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.88) 40%);
+  /* Soft text scrim only — don't cut off the gift backdrop */
+  background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.45) 55%, rgba(0, 0, 0, 0.62) 100%);
   pointer-events: none;
 }
 
@@ -416,8 +414,19 @@ body {
   display: grid;
   place-items: center;
   will-change: left, bottom, transform;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35));
   z-index: 2;
+  width: 56px;
+  height: 56px;
+}
+
+.rocket-art {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
 }
 
 .rocket-ship.is-boom {
@@ -427,18 +436,6 @@ body {
 .rocket-ship.is-gone {
   opacity: 0;
   pointer-events: none;
-}
-
-.rocket-flame {
-  position: absolute;
-  bottom: -8px;
-  left: 50%;
-  width: 10px;
-  height: 16px;
-  transform: translateX(-50%);
-  border-radius: 50% 50% 40% 40%;
-  background: radial-gradient(circle at 50% 20%, #fff59d, #ff6d00 70%);
-  animation: rocket-flame 0.18s ease-in-out infinite alternate;
 }
 
 .rocket-boom {

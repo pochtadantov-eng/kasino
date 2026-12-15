@@ -49,6 +49,50 @@ function formatMult(n: number) {
   return `x${n.toFixed(2)}`;
 }
 
+/** Cubic bezier helper */
+function cubic(t: number, p0: number, p1: number, p2: number, p3: number) {
+  const u = 1 - t;
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+}
+
+/**
+ * Flight path matching the drawn diagonal:
+ * starts low/flat from bottom-left, then arcs up to top-right.
+ */
+function wavePose(t: number) {
+  const clamped = Math.max(0, Math.min(1, t));
+  // Control points tuned to the red curve on the screenshot
+  const x = cubic(clamped, 0.05, 0.28, 0.55, 0.76);
+  const y = cubic(clamped, 0.1, 0.12, 0.4, 0.84);
+  const dt = 0.02;
+  const t2 = Math.min(1, clamped + dt);
+  const x2 = cubic(t2, 0.05, 0.28, 0.55, 0.76);
+  const y2 = cubic(t2, 0.1, 0.12, 0.4, 0.84);
+  const dx = x2 - x;
+  const dy = y2 - y || 0.001;
+  const tiltFromVertical = (Math.atan2(dx, dy) * 180) / Math.PI;
+  // Photo rocket is drawn ~45° up-right; align nose to path tangent
+  const tiltDeg = tiltFromVertical - 10;
+  return {
+    leftPct: x * 100,
+    bottomPct: y * 100,
+    tiltDeg,
+  };
+}
+
+/** SVG trail matching wavePose in a 0..100 viewBox (y down) */
+const TRAIL_D = (() => {
+  const pts: string[] = [];
+  for (let i = 0; i <= 24; i += 1) {
+    const t = i / 24;
+    const p = wavePose(t);
+    const x = p.leftPct;
+    const y = 100 - p.bottomPct;
+    pts.push(`${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  return pts.join(" ");
+})();
+
 export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
   const [phase, setPhase] = useState<Phase>("fly");
   const [progress, setProgress] = useState(0);
@@ -89,7 +133,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
     function startFlight() {
       if (!alive) return;
       clearTimers();
-      crashAtRef.current = 0.38 + Math.random() * 0.48;
+      crashAtRef.current = 0.4 + Math.random() * 0.45;
       tierRef.current = "common";
       setPhase("fly");
       setProgress(0);
@@ -100,8 +144,8 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
       const tick = (now: number) => {
         if (!alive) return;
         const elapsed = (now - started) / 1000;
-        const p = Math.min(1, elapsed / 3.6);
-        // Smooth ease-in-out rise
+        const p = Math.min(1, elapsed / 3.8);
+        // Smooth ease along the wave
         const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
         const m = 1 + Math.pow(eased, 1.15) * 4.6;
         setProgress(eased);
@@ -113,10 +157,9 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
           showGift(pickGift(nextTier));
         }
 
-        if (eased >= crashAtRef.current || elapsed > 4.4) {
+        if (eased >= crashAtRef.current || elapsed > 4.6) {
           setPhase("boom");
           setBoomKey((k) => k + 1);
-          // Final gift for crash mult
           showGift(pickGift(tierForMult(m)));
 
           timersRef.current.push(
@@ -146,10 +189,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
     };
   }, []);
 
-  // Diagonal: upright at bottom-left → tilted rising to top-right
-  const leftPct = 6 + progress * 68;
-  const bottomPct = 8 + progress * 62;
-  const tiltDeg = progress * 48;
+  const pose = wavePose(progress);
 
   return (
     <div
@@ -175,34 +215,34 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
 
       <div className="rocket-stage" aria-hidden>
         <svg className="rocket-trail" viewBox="0 0 100 100" preserveAspectRatio="none">
-          {/* Matches left/bottom % path: (6,92) → (74,30) */}
           <path
-            d="M6 92 C 28 78, 50 54, 74 30"
+            d={TRAIL_D}
             fill="none"
-            stroke="rgba(255,255,255,0.32)"
-            strokeWidth="1.5"
+            stroke="rgba(255,255,255,0.34)"
+            strokeWidth="1.6"
             strokeDasharray="3.5 4.5"
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
         </svg>
 
         <div
           className={`rocket-ship ${phase === "boom" ? "is-boom" : ""} ${phase === "gift" ? "is-gone" : ""}`}
           style={{
-            left: `${leftPct}%`,
-            bottom: `${bottomPct}%`,
-            transform: `translate(-50%, 50%) rotate(${tiltDeg}deg)`,
+            left: `${pose.leftPct}%`,
+            bottom: `${pose.bottomPct}%`,
+            transform: `translate(-50%, 50%) rotate(${pose.tiltDeg}deg)`,
           }}
         >
-          <RocketSvg />
-          {phase === "fly" ? <span className="rocket-flame" /> : null}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/rocket.png" alt="" className="rocket-art" width={56} height={56} draggable={false} />
         </div>
 
         {phase !== "fly" ? (
           <div
             key={boomKey}
             className="rocket-boom"
-            style={{ left: `${leftPct}%`, bottom: `${bottomPct}%` }}
+            style={{ left: `${pose.leftPct}%`, bottom: `${pose.bottomPct}%` }}
           >
             {Array.from({ length: 9 }).map((_, i) => (
               <span key={i} className="rocket-spark" style={{ ["--i" as string]: String(i) }} />
@@ -229,20 +269,5 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
         </span>
       </div>
     </div>
-  );
-}
-
-function RocketSvg() {
-  return (
-    <svg className="rocket-svg" viewBox="0 0 32 48" width="24" height="36" aria-hidden>
-      <path
-        d="M16 2c4 8 7 16 7 26 0 4-1.5 7-3.5 9h-7C10.5 35 9 32 9 28 9 18 12 10 16 2z"
-        fill="#fff"
-      />
-      <path d="M16 6c2.2 5 4 11 4 18h-8c0-7 1.8-13 4-18z" fill="#90caf9" />
-      <circle cx="16" cy="18" r="3.2" fill="#1565c0" />
-      <path d="M9 28l-5 8 6-3 1-5zm14 0l5 8-6-3-1-5z" fill="#ff7043" />
-      <path d="M12 37h8l-1.5 6h-5L12 37z" fill="#eceff1" />
-    </svg>
   );
 }
