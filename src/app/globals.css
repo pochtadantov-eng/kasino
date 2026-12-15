@@ -293,24 +293,6 @@ body {
   line-height: 1;
 }
 
-.sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(0, 0, 0, 0.65);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.sheet-panel {
-  width: min(430px, 100%);
-  background: var(--bg-elevated);
-  border-radius: 24px 24px 0 0;
-  padding: 18px 16px calc(18px + var(--safe-bottom));
-  border-top: 1px solid var(--line);
-}
-
 .seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
