@@ -15,3 +15,29 @@ export function isAdminTelegramId(telegramId: number | null | undefined): boolea
   if (telegramId == null || !Number.isFinite(telegramId)) return false;
   return envAdminIds().has(String(Math.trunc(telegramId)));
 }
+
+export function adminPinConfigured(): boolean {
+  return Boolean(process.env.ADMIN_PIN?.trim());
+}
+
+export function isValidAdminPin(pin: string | null | undefined): boolean {
+  const expected = process.env.ADMIN_PIN?.trim();
+  if (!expected || typeof pin !== "string") return false;
+  return pin.trim() === expected;
+}
+
+/** Telegram ID allowlist, or a matching ADMIN_PIN (header / body). */
+export function isOperator(
+  telegramId: number | null | undefined,
+  pin?: string | null,
+): boolean {
+  if (isAdminTelegramId(telegramId)) return true;
+  return isValidAdminPin(pin);
+}
+
+export function adminPinFromRequest(request: Request, bodyPin?: string | null): string | null {
+  const header = request.headers.get("x-admin-pin");
+  if (header?.trim()) return header.trim();
+  if (typeof bodyPin === "string" && bodyPin.trim()) return bodyPin.trim();
+  return null;
+}

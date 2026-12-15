@@ -34,3 +34,13 @@ export function saveClaimedGift(gift: ClaimedGift): ClaimedGift[] {
   }
   return next;
 }
+
+export function removeClaimedGift(id: string): ClaimedGift[] {
+  const next = loadClaimedGifts().filter((g) => g.id !== id);
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    /* ignore quota */
+  }
+  return next;
+}

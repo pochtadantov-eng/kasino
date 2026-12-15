@@ -1,4 +1,4 @@
-import { isAdminTelegramId } from "@/lib/admin";
+import { adminPinConfigured, isAdminTelegramId } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { touchLastSeen } from "@/lib/players";
 import { starsPaymentsEnabled } from "@/lib/telegram";
@@ -16,6 +16,7 @@ export async function GET() {
     {
       player: auth.player,
       isAdmin: isAdminTelegramId(auth.player.telegramId),
+      adminPinGate: adminPinConfigured(),
       payments: {
         stars: live,
         ton: tonOk || !live,

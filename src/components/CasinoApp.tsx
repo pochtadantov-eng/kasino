@@ -7,7 +7,12 @@ import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { RocketPlate } from "@/components/RocketPlate";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
-import { loadClaimedGifts, saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
+import {
+  loadClaimedGifts,
+  removeClaimedGift,
+  saveClaimedGift,
+  type ClaimedGift,
+} from "@/lib/claimedGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
@@ -60,6 +65,8 @@ const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
 export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminPinGate, setAdminPinGate] = useState(false);
+  const [adminPin, setAdminPin] = useState<string | null>(null);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("home");
@@ -122,6 +129,7 @@ export function CasinoApp() {
           if (!cancelled) {
             setPlayer(data.player);
             setIsAdmin(Boolean(data.isAdmin));
+            setAdminPinGate(Boolean(data.adminPinGate));
             setPayments(data.payments);
           }
           return;
@@ -135,6 +143,7 @@ export function CasinoApp() {
           if (!cancelled) {
             setPlayer(demoData.player);
             setIsAdmin(Boolean(pay?.isAdmin));
+            setAdminPinGate(Boolean(pay?.adminPinGate));
             setPayments(pay?.payments ?? { stars: false, ton: true, demoMode: true });
           }
           return;
@@ -174,10 +183,12 @@ export function CasinoApp() {
         const data = (await res.json()) as {
           player?: SessionPlayer;
           isAdmin?: boolean;
+          adminPinGate?: boolean;
         };
         if (cancelled || !data.player) return;
         setPlayer(data.player);
         setIsAdmin(Boolean(data.isAdmin));
+        setAdminPinGate(Boolean(data.adminPinGate));
       } catch {
         /* ignore */
       }
@@ -259,13 +270,13 @@ export function CasinoApp() {
   }, [tab, returnTab]);
 
   function onTopbarAvatarTap() {
-    if (!isAdmin) return;
+    if (!isAdmin && !adminPinGate && !adminPin) return;
     if (adminTapTimer.current) window.clearTimeout(adminTapTimer.current);
     const next = adminTaps + 1;
     if (next >= 3) {
       setAdminTaps(0);
-      setAdminOpen(true);
       setTab("inventory");
+      if (isAdmin || adminPin) setAdminOpen(true);
       return;
     }
     setAdminTaps(next);
@@ -652,9 +663,14 @@ export function CasinoApp() {
         <InventoryScreen
           player={player}
           isAdmin={isAdmin}
+          adminPinGate={adminPinGate}
+          adminPin={adminPin}
           adminOpen={adminOpen}
           onAdminOpen={() => setAdminOpen(true)}
-          onAdminClose={() => setAdminOpen(false)}
+          onAdminClose={() => {
+            setAdminOpen(false);
+          }}
+          onAdminPin={(pin) => setAdminPin(pin)}
           onPlayerUpdate={(p) => setPlayer(p)}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
@@ -949,24 +965,37 @@ function Placeholder({ title, text }: { title: string; text: string }) {
 function InventoryScreen({
   player,
   isAdmin,
+  adminPinGate,
+  adminPin,
   adminOpen,
   onAdminOpen,
   onAdminClose,
+  onAdminPin,
   onPlayerUpdate,
   onUpgrade,
   onStatus,
 }: {
   player: SessionPlayer;
   isAdmin: boolean;
+  adminPinGate: boolean;
+  adminPin: string | null;
   adminOpen: boolean;
   onAdminOpen: () => void;
   onAdminClose: () => void;
+  onAdminPin: (pin: string | null) => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
 }) {
   const [items, setItems] = useState<ClaimedGift[]>([]);
   const [flash, setFlash] = useState("");
+  const [sheet, setSheet] = useState<null | { kind: "sell" | "withdraw" | "admin-pin"; gift?: ClaimedGift }>(
+    null,
+  );
+  const [pinInput, setPinInput] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const adminUnlocked = isAdmin || Boolean(adminPin);
 
   useEffect(() => {
     let list = loadClaimedGifts();
@@ -986,6 +1015,61 @@ function InventoryScreen({
   function flashMsg(msg: string) {
     setFlash(msg);
     onStatus(msg);
+    window.setTimeout(() => setFlash(""), 3200);
+  }
+
+  function requestAdmin() {
+    if (isAdmin || adminPin) {
+      onAdminOpen();
+      return;
+    }
+    if (adminPinGate) {
+      setPinInput("");
+      setPinError("");
+      setSheet({ kind: "admin-pin" });
+      return;
+    }
+    flashMsg("Админ-доступ ещё не настроен");
+  }
+
+  async function submitAdminPin() {
+    if (!pinInput.trim() || pinBusy) return;
+    setPinBusy(true);
+    setPinError("");
+    try {
+      const res = await fetch("/api/admin/verify-pin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pin: pinInput.trim() }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setPinError(data.error === "bad_pin" ? "Неверный PIN" : "Не удалось войти");
+        return;
+      }
+      onAdminPin(pinInput.trim());
+      setSheet(null);
+      onAdminOpen();
+    } catch {
+      setPinError("Сеть недоступна");
+    } finally {
+      setPinBusy(false);
+    }
+  }
+
+  function confirmSell(gift: ClaimedGift) {
+    const price = giftSellPrice(gift);
+    const next = removeClaimedGift(gift.id);
+    setItems(next);
+    setSheet(null);
+    flashMsg(`Продано за ${price.toFixed(2)} TON`);
+    onPlayerUpdate({
+      ...player,
+      wallet: {
+        ...player.wallet,
+        ton: Math.round((player.wallet.ton + price) * 1e6) / 1e6,
+      },
+    });
   }
 
   return (
@@ -1004,20 +1088,27 @@ function InventoryScreen({
         <button
           type="button"
           className="btn btn-tip-send"
-          onClick={() => flashMsg("Отправка подарков — скоро")}
+          onClick={() => {
+            setSheet({ kind: "withdraw" });
+          }}
         >
           Отправить
         </button>
       </div>
 
-      {isAdmin ? (
-        <button type="button" className="btn gift-btn gift-btn-withdraw mb-3" onClick={onAdminOpen}>
+      {isAdmin || adminPinGate ? (
+        <button type="button" className="btn gift-btn gift-btn-withdraw mb-3" onClick={requestAdmin}>
           Админ-панель · игроки и балансы
         </button>
       ) : null}
 
-      {adminOpen && isAdmin ? (
-        <AdminPanel player={player} onClose={onAdminClose} onPlayerUpdate={onPlayerUpdate} />
+      {adminOpen && adminUnlocked ? (
+        <AdminPanel
+          player={player}
+          adminPin={adminPin}
+          onClose={onAdminClose}
+          onPlayerUpdate={onPlayerUpdate}
+        />
       ) : null}
 
       {items.length === 0 ? (
@@ -1045,16 +1136,16 @@ function InventoryScreen({
                   <button
                     type="button"
                     className="btn gift-btn gift-btn-withdraw"
-                    onClick={() => flashMsg("Вывод подарка — скоро")}
+                    onClick={() => setSheet({ kind: "withdraw", gift: g })}
                   >
                     <span aria-hidden>↗</span> Вывести
                   </button>
                   <button
                     type="button"
                     className="btn gift-btn gift-btn-sell"
-                    onClick={() => flashMsg(`Продажа ${price.toFixed(2)} — скоро`)}
+                    onClick={() => setSheet({ kind: "sell", gift: g })}
                   >
-                    Продать <TonIcon size={11} />
+                    Продать {price.toFixed(2)} <TonIcon size={11} />
                   </button>
                   <button
                     type="button"
@@ -1069,10 +1160,97 @@ function InventoryScreen({
           })}
         </div>
       )}
+
       {flash ? (
-        <p className="mt-3 text-center text-xs text-[var(--gold)]" role="status">
+        <div className="inventory-toast" role="status">
           {flash}
-        </p>
+        </div>
+      ) : null}
+
+      {sheet ? (
+        <div className="inv-sheet-backdrop" onClick={() => setSheet(null)}>
+          <div
+            className="inv-sheet"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sheet.kind === "sell" && sheet.gift ? (
+              <>
+                <h3 className="inv-sheet-title">Продать подарок</h3>
+                <p className="inv-sheet-text">
+                  {sheet.gift.name} · {sheet.gift.model}
+                  <br />
+                  Получите {giftSellPrice(sheet.gift).toFixed(2)} TON на баланс
+                </p>
+                <button
+                  type="button"
+                  className="btn gift-btn gift-btn-sell w-full"
+                  onClick={() => confirmSell(sheet.gift!)}
+                >
+                  Подтвердить продажу
+                </button>
+                <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
+                  Отмена
+                </button>
+              </>
+            ) : null}
+
+            {sheet.kind === "withdraw" ? (
+              <>
+                <h3 className="inv-sheet-title">Вывести подарок</h3>
+                <p className="inv-sheet-text">
+                  Отправьте NFT в <strong>@giftbackpack</strong>
+                  {sheet.gift ? (
+                    <>
+                      <br />
+                      {sheet.gift.name} #{sheet.gift.nftId}
+                    </>
+                  ) : null}
+                </p>
+                <a
+                  className="btn gift-btn gift-btn-withdraw w-full"
+                  href="https://t.me/giftbackpack"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Открыть @giftbackpack
+                </a>
+                <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
+                  Закрыть
+                </button>
+              </>
+            ) : null}
+
+            {sheet.kind === "admin-pin" ? (
+              <>
+                <h3 className="inv-sheet-title">Админ-панель</h3>
+                <p className="inv-sheet-text">Введите PIN оператора</p>
+                <input
+                  className="inv-sheet-input"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="PIN"
+                />
+                {pinError ? <p className="inv-sheet-error">{pinError}</p> : null}
+                <button
+                  type="button"
+                  className="btn btn-purple mt-3 w-full py-2.5"
+                  disabled={pinBusy || !pinInput.trim()}
+                  onClick={() => void submitAdminPin()}
+                >
+                  {pinBusy ? "Проверяем…" : "Войти"}
+                </button>
+                <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
+                  Отмена
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </section>
   );
@@ -1182,10 +1360,12 @@ function UpgradeScreen({
 
 function AdminPanel({
   player,
+  adminPin,
   onClose,
   onPlayerUpdate,
 }: {
   player: SessionPlayer;
+  adminPin: string | null;
   onClose: () => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
 }) {
@@ -1199,10 +1379,17 @@ function AdminPanel({
 
   const selected = users.find((u) => u.id === selectedId) ?? null;
 
+  function adminHeaders(extra?: HeadersInit): HeadersInit {
+    const headers: Record<string, string> = {};
+    if (adminPin) headers["x-admin-pin"] = adminPin;
+    if (extra) Object.assign(headers, extra);
+    return headers;
+  }
+
   async function loadUsers(opts?: { seedInputs?: boolean }) {
     if (opts?.seedInputs) setLoading(true);
     try {
-      const res = await fetch("/api/admin/players");
+      const res = await fetch("/api/admin/players", { headers: adminHeaders() });
       const data = (await res.json()) as { players?: AdminPlayerRow[]; error?: string };
       if (!res.ok || !data.players) {
         setStatus(data.error === "forbidden" ? "Нет доступа" : data.error || "Ошибка списка");
@@ -1257,8 +1444,8 @@ function AdminPanel({
     try {
       const res = await fetch("/api/wallet/set-balance", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerId: selectedId, stars, ton }),
+        headers: adminHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify({ playerId: selectedId, stars, ton, pin: adminPin ?? undefined }),
       });
       const data = (await res.json()) as {
         player?: SessionPlayer;
