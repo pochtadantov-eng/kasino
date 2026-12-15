@@ -1,4 +1,4 @@
-/** TON mark — blue crystal / diamond logo. */
+/** Official TON crystal (blue diamond + white T). */
 export function TonIcon({
   size = 16,
   className,
@@ -16,26 +16,29 @@ export function TonIcon({
       aria-hidden
     >
       <path
-        d="M28 4.8 49 17.2v21.6L28 51.2 7 38.8V17.2L28 4.8z"
+        d="M28 5c-.7 0-1.4.2-2 .6L9.2 16.4C7.9 17.2 7.1 18.7 7.1 20.2v15.6c0 1.5.8 3 2.1 3.8L26 50.4c.6.4 1.3.6 2 .6s1.4-.2 2-.6l16.8-10.8c1.3-.8 2.1-2.3 2.1-3.8V20.2c0-1.5-.8-3-2.1-3.8L30 5.6c-.6-.4-1.3-.6-2-.6z"
         fill="#0098EA"
       />
       <path
-        d="M28 19.4c-.5-.3-1.1-.3-1.6 0L14.8 26.5c-1 .6-1 2.1 0 2.7L26.4 36c.5.3 1.1.3 1.6 0l11.6-6.8c1-.6 1-2.1 0-2.7L28 19.4z"
+        d="M36.5 20.5H31.2v14.7c0 .5-.3.9-.8.9h-4.8c-.5 0-.8-.4-.8-.9V20.5H19.5c-1.3 0-2.1-1.4-1.4-2.5l7.3-10.5c1.2-1.8 4-1.8 5.2 0l7.3 10.5c.7 1.1-.1 2.5-1.4 2.5z"
         fill="#fff"
       />
-      <path d="M26.1 37.8V28.8l-9.8-5.7v9l9.8 5.7z" fill="#fff" opacity=".55" />
-      <path d="M29.9 37.8l9.8-5.7v-9l-9.8 5.7v9z" fill="#fff" opacity=".55" />
     </svg>
   );
 }
 
+/** Telegram Stars mark — readable on light and dark tiles. */
 export function StarIcon({
   size = 16,
   className,
+  variant = "gold",
 }: {
   size?: number;
   className?: string;
+  variant?: "gold" | "onLight";
 }) {
+  const fill = variant === "onLight" ? "#F5A623" : "#FFC107";
+  const stroke = variant === "onLight" ? "#7A4E00" : "#E65100";
   return (
     <svg
       width={size}
@@ -47,7 +50,10 @@ export function StarIcon({
     >
       <path
         d="M12 2.2 14.7 9l7.1.5-5.5 4.4 1.8 6.8L12 16.9 5.9 20.7l1.8-6.8L2.2 9.5 9.3 9 12 2.2z"
-        fill="#FFC107"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.2"
+        strokeLinejoin="round"
       />
     </svg>
   );

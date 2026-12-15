@@ -26,7 +26,10 @@ type ToncenterTx = {
   };
 };
 
-/** Verify an incoming payment to our receive address via Toncenter. */
+/**
+ * Verify an incoming payment to our receive address via Toncenter.
+ * Memo must match exactly (kasino:{id}); optional txHash must match when given.
+ */
 export async function findIncomingTonPayment(input: {
   memo: string;
   minAmountTon: number;
@@ -41,7 +44,7 @@ export async function findIncomingTonPayment(input: {
 
   const res = await fetch(url.toString(), {
     headers: { accept: "application/json" },
-    next: { revalidate: 0 },
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) return { ok: false, reason: "toncenter_unavailable" };
   const data = (await res.json()) as {
@@ -53,15 +56,22 @@ export async function findIncomingTonPayment(input: {
   }
 
   const want = input.memo.trim();
+  const wantHash = input.txHash?.trim() || "";
+
   for (const tx of data.result) {
     const hash = tx.transaction_id?.hash;
     if (!hash) continue;
+    if (wantHash && hash !== wantHash) continue;
+
     const msg = tx.in_msg;
     if (!msg) continue;
+
     const text = (msg.message || msg.msg_data?.text || "").trim();
-    if (text !== want && !text.endsWith(want) && !text.includes(want)) continue;
+    if (text !== want) continue;
+
     const amount = fromNano(msg.value || "0");
     if (amount + 1e-9 < input.minAmountTon) continue;
+
     return {
       ok: true,
       txHash: hash,
