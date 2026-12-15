@@ -58,8 +58,9 @@ export async function findIncomingTonPayment(input: {
     if (!hash) continue;
     const msg = tx.in_msg;
     if (!msg) continue;
+    // Exact memo only — substring/endsWith allowed cross-credit between deposits.
     const text = (msg.message || msg.msg_data?.text || "").trim();
-    if (text !== want && !text.endsWith(want) && !text.includes(want)) continue;
+    if (text !== want) continue;
     const amount = fromNano(msg.value || "0");
     if (amount + 1e-9 < input.minAmountTon) continue;
     return {
