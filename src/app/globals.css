@@ -1580,12 +1580,27 @@ body {
 
 .upgrade-preset {
   border-radius: 12px;
-  padding: 10px 0;
+  padding: 7px 0 6px;
   font-size: 12px;
   font-weight: 800;
   background: #1a1a22;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.upgrade-preset-main {
+  font-size: 12px;
+}
+
+.upgrade-preset-sub {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.75;
 }
 
 .upgrade-preset:disabled {
@@ -1596,6 +1611,12 @@ body {
   color: #052e16;
   background: linear-gradient(180deg, #4ade80, #16a34a);
   border-color: transparent;
+}
+
+.upgrade-pick-ton {
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .upgrade-epic-cta {
