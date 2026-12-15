@@ -41,7 +41,7 @@ export function miniAppKeyboard() {
   if (!url) return undefined;
   return {
     inline_keyboard: [
-      [{ text: "Открыть Kasino", web_app: { url } }],
+      [{ text: "Открыть Nova Gift", web_app: { url } }],
       [
         { text: "Баланс", callback_data: "balance_help" },
         { text: "Помощь", callback_data: "help" },
@@ -55,7 +55,7 @@ export function miniAppReplyKeyboard() {
   const url = appPublicUrl();
   if (!url) return undefined;
   return {
-    keyboard: [[{ text: "Открыть Kasino", web_app: { url } }]],
+    keyboard: [[{ text: "Открыть Nova Gift", web_app: { url } }]],
     resize_keyboard: true,
     is_persistent: true,
   };
@@ -64,9 +64,9 @@ export function miniAppReplyKeyboard() {
 export function welcomeText(name?: string) {
   const who = name ? `, ${name}` : "";
   return (
-    `Добро пожаловать в *Kasino*${who}!\n\n` +
-    `Казино на *Telegram Stars* и *TON* прямо в мини-приложении.\n\n` +
-    `• Слоты\n• Рулетка\n• Кости\n\n` +
+    `Добро пожаловать в *Nova Gift*${who}!\n\n` +
+    `Подарки, *Telegram Stars* и *TON* прямо в мини-приложении.\n\n` +
+    `• Улучшение\n• Race · Mines · Spins · Plinko\n\n` +
     `Нажмите кнопку ниже — откроется Mini App.`
   );
 }
@@ -101,8 +101,8 @@ export async function sendHelp(chatId: number) {
   return telegramApi("sendMessage", {
     chat_id: chatId,
     text:
-      "*Команды Kasino*\n\n" +
-      "/start — открыть казино\n" +
+      "*Команды Nova Gift*\n\n" +
+      "/start — открыть приложение\n" +
       "/play — кнопка Mini App\n" +
       "/help — эта справка\n\n" +
       (url
@@ -120,7 +120,7 @@ export async function configureTelegramBot(webhookBaseUrl?: string) {
 
   results.setMyCommands = await telegramApi("setMyCommands", {
     commands: [
-      { command: "start", description: "Открыть Kasino" },
+      { command: "start", description: "Открыть Nova Gift" },
       { command: "play", description: "Кнопка мини-приложения" },
       { command: "help", description: "Справка" },
     ],
@@ -130,7 +130,7 @@ export async function configureTelegramBot(webhookBaseUrl?: string) {
     results.setChatMenuButton = await telegramApi("setChatMenuButton", {
       menu_button: {
         type: "web_app",
-        text: "Kasino",
+        text: "Nova Gift",
         web_app: { url },
       },
     });

@@ -58,8 +58,8 @@ export async function POST(request: Request) {
         [invoiceId, auth.player.id, amount, auth.player.telegramId],
       );
       const link = await telegramApi<string>("createInvoiceLink", {
-        title: "Пополнение Kasino",
-        description: `${amount} Telegram Stars на баланс казино`,
+        title: "Пополнение Nova Gift",
+        description: `${amount} Telegram Stars на баланс`,
         payload: invoiceId,
         currency: "XTR",
         prices: [{ label: "Stars", amount }],

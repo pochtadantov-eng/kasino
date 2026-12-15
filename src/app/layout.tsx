@@ -17,12 +17,12 @@ const body = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Kasino — Stars & TON",
-  description: "Telegram-казино на Stars и TON: слоты, рулетка и кости.",
+  title: "Nova Gift",
+  description: "Telegram Mini App: подарки, Stars и TON.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0c",
+  themeColor: "#000000",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

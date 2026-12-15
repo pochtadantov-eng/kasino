@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
-import type { Currency, SessionPlayer } from "@/lib/types";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
-import { LiveWinsRail } from "@/components/LiveWinsRail";
-import { RocketPlate } from "@/components/RocketPlate";
+import { EpicHome } from "@/components/EpicHome";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
-import { loadClaimedGifts, type ClaimedGift } from "@/lib/claimedGifts";
+import { loadClaimedGifts, saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
 
 type GameId = "slots" | "roulette" | "dice";
-type TabId = "home" | "play" | "wallet" | "rating" | "inventory" | "giveaways";
+type TabId =
+  | "home"
+  | "play"
+  | "wallet"
+  | "rating"
+  | "inventory"
+  | "invite"
+  | "rewards"
+  | "upgrade";
 type Payments = {
   stars: boolean;
   ton: boolean;
@@ -42,12 +49,17 @@ const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
 
 export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("home");
   const [game, setGame] = useState<GameId>("slots");
+  const [upgradeGift, setUpgradeGift] = useState<ClaimedGift | null>(null);
   const [currency, setCurrency] = useState<Currency>("stars");
   const [stake, setStake] = useState(5);
+  const [adminTaps, setAdminTaps] = useState(0);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const adminTapTimer = useRef<number | null>(null);
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState("");
   const [slotsReels, setSlotsReels] = useState(["✦", "★", "◆"]);
@@ -99,6 +111,7 @@ export function CasinoApp() {
           const data = await me.json();
           if (!cancelled) {
             setPlayer(data.player);
+            setIsAdmin(Boolean(data.isAdmin));
             setPayments(data.payments);
           }
           return;
@@ -111,6 +124,7 @@ export function CasinoApp() {
           const pay = me2.ok ? await me2.json() : null;
           if (!cancelled) {
             setPlayer(demoData.player);
+            setIsAdmin(Boolean(pay?.isAdmin));
             setPayments(pay?.payments ?? { stars: false, ton: true, demoMode: true });
           }
           return;
@@ -120,7 +134,7 @@ export function CasinoApp() {
           setBootError(
             tg?.initData
               ? "Не удалось войти через Telegram"
-              : "Откройте Kasino из Telegram-бота",
+              : "Откройте Nova Gift из Telegram-бота",
           );
         }
       } catch (error) {
@@ -140,6 +154,31 @@ export function CasinoApp() {
     setStatus("");
   }, [currency]);
 
+  useEffect(() => {
+    if (!player) return;
+    let cancelled = false;
+    async function heartbeat() {
+      try {
+        const res = await fetch("/api/me");
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          player?: SessionPlayer;
+          isAdmin?: boolean;
+        };
+        if (cancelled || !data.player) return;
+        setPlayer(data.player);
+        setIsAdmin(Boolean(data.isAdmin));
+      } catch {
+        /* ignore */
+      }
+    }
+    const timer = window.setInterval(() => void heartbeat(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [player?.id]);
+
   const initials = useMemo(() => {
     const name = player?.displayName || "K";
     return name.slice(0, 1).toUpperCase();
@@ -154,6 +193,33 @@ export function CasinoApp() {
     setGame(id);
     setTab("play");
     setStatus("");
+  }
+
+  function openUpgrade(gift?: ClaimedGift | null) {
+    haptic();
+    const items = loadClaimedGifts();
+    setUpgradeGift(gift ?? items[0] ?? sampleInventoryGift());
+    setTab("upgrade");
+  }
+
+  function goHome() {
+    haptic();
+    setTab("home");
+    setUpgradeGift(null);
+  }
+
+  function onTopbarAvatarTap() {
+    if (!isAdmin) return;
+    if (adminTapTimer.current) window.clearTimeout(adminTapTimer.current);
+    const next = adminTaps + 1;
+    if (next >= 3) {
+      setAdminTaps(0);
+      setAdminOpen(true);
+      setTab("inventory");
+      return;
+    }
+    setAdminTaps(next);
+    adminTapTimer.current = window.setTimeout(() => setAdminTaps(0), 900);
   }
 
   function play() {
@@ -310,9 +376,9 @@ export function CasinoApp() {
       <main className="shell flex items-center justify-center">
         <div className="fade-up text-center">
           <p className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-wide">
-            KASINO
+            Nova Gift
           </p>
-          <p className="mt-2 text-sm text-[var(--muted)]">Загружаем стол…</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">Загружаем…</p>
         </div>
       </main>
     );
@@ -321,34 +387,43 @@ export function CasinoApp() {
   return (
     <main className="shell">
       <header className="topbar fade-up">
-        <div className="avatar" aria-hidden>
+        <button
+          type="button"
+          className="avatar inventory-avatar"
+          aria-label="Профиль"
+          onClick={onTopbarAvatarTap}
+        >
           {initials}
-        </div>
+          <span className="avatar-badge" />
+        </button>
         <div className="balance-block">
           <div className="balance-label">Ваш баланс</div>
           <div className="balance-row">
-            <StarIcon size={15} />
+            <StarIcon size={18} />
             <span>{formatStars(player.wallet.stars)}</span>
-            <span className="text-[var(--muted)] text-sm font-medium">/</span>
-            <TonIcon size={15} />
-            <span className="text-[var(--cyan)] text-sm">{formatTon(player.wallet.ton)}</span>
+            <TonIcon size={16} />
+            <span className="balance-ton">{formatTon(player.wallet.ton)}</span>
           </div>
         </div>
         <button
           type="button"
-          className="btn btn-purple px-3 py-2 text-sm"
+          className="btn btn-topup"
           onClick={() => {
             setCurrency("ton");
             setTab("wallet");
           }}
         >
+          <span className="btn-topup-ico" aria-hidden>
+            +
+          </span>
           Пополнить
         </button>
       </header>
 
       {tab === "home" ? (
-        <HomeScreen
+        <EpicHome
           onOpenGame={openGame}
+          onOpenUpgrade={() => openUpgrade()}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
@@ -356,6 +431,7 @@ export function CasinoApp() {
 
       {tab === "play" ? (
         <section className="fade-up px-4 pb-4">
+          <SectionBack onBack={goHome} />
           <div className="mb-3 flex gap-2">
             {(
               [
@@ -505,6 +581,7 @@ export function CasinoApp() {
           onTonCredited={(p) => setPlayer(p)}
           onStatus={setStatus}
           status={status}
+          onBack={goHome}
         />
       ) : null}
 
@@ -512,32 +589,61 @@ export function CasinoApp() {
         <Placeholder
           title="Рейтинг"
           text="Таблица лидеров появится здесь — топ по выигрышам за сутки."
+          onBack={goHome}
         />
       ) : null}
 
-      {tab === "inventory" ? <InventoryScreen /> : null}
+      {tab === "inventory" ? (
+        <InventoryScreen
+          player={player}
+          isAdmin={isAdmin}
+          adminOpen={adminOpen}
+          onAdminClose={() => setAdminOpen(false)}
+          onPlayerUpdate={(p) => setPlayer(p)}
+          onBack={goHome}
+          onUpgrade={openUpgrade}
+          onStatus={setStatus}
+        />
+      ) : null}
 
-      {tab === "giveaways" ? (
+      {tab === "upgrade" ? (
+        <UpgradeScreen gift={upgradeGift} onBack={goHome} onOpenInventory={() => setTab("inventory")} />
+      ) : null}
+
+      {tab === "invite" ? (
         <Placeholder
-          title="Розыгрыши"
-          text="Скоро: розыгрыши и акции для игроков."
+          title="Пригласить"
+          text="Скоро: реферальная ссылка и бонусы за друзей."
+          onBack={goHome}
+        />
+      ) : null}
+
+      {tab === "rewards" ? (
+        <Placeholder
+          title="Награды"
+          text="Скоро: ежедневные награды и задания."
+          onBack={goHome}
         />
       ) : null}
 
       <nav className="bottom-nav" aria-label="Навигация">
         {(
           [
-            ["inventory", "🎒", "Инвентарь"],
-            ["wallet", "💼", "Кошелёк"],
+            ["inventory", "📦", "Инвентарь"],
+            ["invite", "👥", "Пригласить"],
             ["home", "🏠", "Главная"],
             ["rating", "🏆", "Рейтинг"],
-            ["giveaways", "🎁", "Розыгрыши"],
+            ["rewards", "🪙", "Награды"],
           ] as const
         ).map(([id, ico, label]) => (
           <button
             key={id}
             type="button"
-            className={`nav-item ${tab === id ? "active" : ""}`}
+            className={`nav-item ${
+              tab === id || (id === "home" && (tab === "play" || tab === "upgrade"))
+                ? "active"
+                : ""
+            }`}
             onClick={() => {
               haptic();
               setTab(id);
@@ -554,108 +660,29 @@ export function CasinoApp() {
   );
 }
 
-function HomeScreen({
-  onOpenGame,
-  demo,
-  inTelegram,
-}: {
-  onOpenGame: (id: GameId) => void;
-  demo: boolean;
-  inTelegram: boolean;
-}) {
+function SectionBack({ onBack }: { onBack: () => void }) {
   return (
-    <div className="fade-up">
-      <LiveWinsRail inTelegram={inTelegram} demo={demo} />
-
-      <div className="preview-stack">
-        <RocketPlate onOpenGame={() => onOpenGame("dice")} />
-
-        <button
-          type="button"
-          className="preview-card"
-          style={{
-            background: "linear-gradient(105deg, #ffca28 0%, #ff8f00 48%, #2979ff 49%, #1565c0 100%)",
-          }}
-          onClick={() => onOpenGame("roulette")}
-        >
-          <span className="badge">PVP HUB</span>
-          <div className="preview-title">РУЛЕТКА</div>
-          <div className="preview-sub">Цвет и чётность · до ×35 на число</div>
-          <div className="absolute bottom-3 right-3 flex -space-x-2">
-            {["А", "М", "К"].map((letter, i) => (
-              <span
-                key={letter}
-                className="grid h-8 w-8 place-items-center rounded-full border-2 border-white/40 text-xs font-bold"
-                style={{
-                  background: i === 1 ? "#7c5cff" : "#263238",
-                  animation: `bob 2.6s ease-in-out ${i * 0.25}s infinite`,
-                }}
-              >
-                {letter}
-              </span>
-            ))}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="preview-card"
-          style={{
-            background: "linear-gradient(135deg, #b388ff 0%, #7c5cff 50%, #4527a0 100%)",
-          }}
-          onClick={() => onOpenGame("slots")}
-        >
-          <span className="badge badge-new">NEW</span>
-          <div className="preview-title">PLAY HUB</div>
-          <div className="preview-sub">Слоты · три барабана · джекпот ×25</div>
-          <div className="mt-3 flex gap-2">
-            {["✦", "★", "7"].map((s, i) => (
-              <span
-                key={s}
-                className="grid h-10 w-10 place-items-center rounded-xl bg-black/25 text-lg"
-                style={{ animation: `bob 2.2s ease-in-out ${i * 0.2}s infinite` }}
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-        </button>
-      </div>
-
-      <div className="promo-grid">
-        <div
-          className="promo"
-          style={{
-            background: "radial-gradient(circle at 70% 20%, rgba(245,200,76,0.25), transparent 50%), #17171d",
-          }}
-        >
-          <div className="text-xs font-bold tracking-widest text-[var(--gold)]">FREE24</div>
-          <div className="mt-2 text-2xl" aria-hidden>
-            🪙
-          </div>
-          <p className="mt-2 text-sm text-[var(--muted)]">Ежедневный бонус скоро</p>
-          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
-            FREE
-          </button>
-        </div>
-        <div
-          className="promo"
-          style={{
-            background: "radial-gradient(circle at 30% 20%, rgba(255,107,181,0.28), transparent 55%), #17171d",
-          }}
-        >
-          <div className="text-xs font-bold tracking-widest text-[var(--pink)]">GIFTS</div>
-          <div className="mt-2 text-2xl" aria-hidden>
-            🎁
-          </div>
-          <p className="mt-2 text-sm text-[var(--muted)]">Подарки и кейсы — next</p>
-          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
-            FREE
-          </button>
-        </div>
-      </div>
-    </div>
+    <button type="button" className="section-back" onClick={onBack}>
+      <span aria-hidden>‹</span> Назад
+    </button>
   );
+}
+
+function giftSellPrice(gift: ClaimedGift): number {
+  return Math.round(gift.multiplier * 10 * 100) / 100;
+}
+
+function sampleInventoryGift(): ClaimedGift {
+  return {
+    id: `sample_lootbag_${Date.now()}`,
+    slug: "lootbag",
+    name: "Loot Bag",
+    model: "Onyx Black",
+    nftId: 128,
+    imageUrl: "https://nft.fragment.com/gift/lootbag-128.small.jpg",
+    multiplier: 35.82,
+    claimedAt: Date.now(),
+  };
 }
 
 function WalletScreen({
@@ -666,6 +693,7 @@ function WalletScreen({
   onTonCredited,
   onStatus,
   status,
+  onBack,
 }: {
   payments: Payments | null;
   currency: Currency;
@@ -674,9 +702,11 @@ function WalletScreen({
   onTonCredited: (player: SessionPlayer) => void;
   onStatus: (msg: string) => void;
   status: string;
+  onBack: () => void;
 }) {
   return (
     <section className="fade-up px-4 pb-4">
+      <SectionBack onBack={onBack} />
       <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
       <div className="pay-tabs mb-4">
         <button
@@ -757,20 +787,52 @@ function WalletScreen({
   );
 }
 
-function Placeholder({ title, text }: { title: string; text: string }) {
+function Placeholder({
+  title,
+  text,
+  onBack,
+}: {
+  title: string;
+  text: string;
+  onBack: () => void;
+}) {
   return (
-    <section className="fade-up px-4 py-10 text-center">
-      <h2 className="text-xl font-bold">{title}</h2>
+    <section className="fade-up px-4 py-4 text-center">
+      <SectionBack onBack={onBack} />
+      <h2 className="mt-4 text-xl font-bold">{title}</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">{text}</p>
     </section>
   );
 }
 
-function InventoryScreen() {
+function InventoryScreen({
+  player,
+  isAdmin,
+  adminOpen,
+  onAdminClose,
+  onPlayerUpdate,
+  onBack,
+  onUpgrade,
+  onStatus,
+}: {
+  player: SessionPlayer;
+  isAdmin: boolean;
+  adminOpen: boolean;
+  onAdminClose: () => void;
+  onPlayerUpdate: (p: SessionPlayer) => void;
+  onBack: () => void;
+  onUpgrade: (gift: ClaimedGift) => void;
+  onStatus: (msg: string) => void;
+}) {
   const [items, setItems] = useState<ClaimedGift[]>([]);
+  const [flash, setFlash] = useState("");
 
   useEffect(() => {
-    setItems(loadClaimedGifts());
+    let list = loadClaimedGifts();
+    if (list.length === 0) {
+      list = saveClaimedGift(sampleInventoryGift());
+    }
+    setItems(list);
     const onStorage = () => setItems(loadClaimedGifts());
     window.addEventListener("storage", onStorage);
     const timer = window.setInterval(() => setItems(loadClaimedGifts()), 1200);
@@ -780,27 +842,410 @@ function InventoryScreen() {
     };
   }, []);
 
+  function flashMsg(msg: string) {
+    setFlash(msg);
+    onStatus(msg);
+  }
+
   return (
-    <section className="fade-up px-4 py-6">
-      <h2 className="text-xl font-bold">Инвентарь</h2>
-      <p className="mt-1 text-sm text-[var(--muted)]">Ваши предметы и награды</p>
+    <section className="fade-up px-4 pb-4 pt-1">
+      <SectionBack onBack={onBack} />
+      <h2 className="section-title">Ваши подарки</h2>
+
+      <div className="inventory-tip">
+        <div className="inventory-tip-copy">
+          <p>
+            Отправьте свои подарки в <strong>@giftbackpack</strong>
+          </p>
+          <p className="inventory-tip-sub">
+            Для пополнения баланса, улучшения, крафта или PvP игр
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-tip-send"
+          onClick={() => flashMsg("Отправка подарков — скоро")}
+        >
+          Отправить
+        </button>
+      </div>
+
+      {adminOpen && isAdmin ? (
+        <AdminPanel player={player} onClose={onAdminClose} onPlayerUpdate={onPlayerUpdate} />
+      ) : null}
+
       {items.length === 0 ? (
         <p className="mt-10 text-center text-sm text-[var(--muted)]">Пока пусто</p>
       ) : (
-        <div className="inventory-grid mt-4">
-          {items.map((g) => (
-            <div key={g.id} className="inventory-item">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={g.imageUrl} alt="" width={64} height={64} />
-              <div className="inventory-item-title">
-                {g.model} #{g.nftId}
-              </div>
-              <div className="inventory-item-sub">x{g.multiplier.toFixed(2)}</div>
-            </div>
-          ))}
+        <div className="gift-card-list mt-3">
+          {items.map((g) => {
+            const price = giftSellPrice(g);
+            return (
+              <article key={g.id} className="gift-card">
+                <div className="gift-card-media">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={g.imageUrl} alt="" />
+                  <span className="gift-card-price">
+                    {price.toFixed(2)} <TonIcon size={12} />
+                  </span>
+                </div>
+                <div className="gift-card-body">
+                  <span className="gift-card-backdrop">
+                    <span className="gift-card-dot" aria-hidden />
+                    {g.model}
+                  </span>
+                  <h3 className="gift-card-name">{g.name}</h3>
+
+                  <button
+                    type="button"
+                    className="btn gift-btn gift-btn-withdraw"
+                    onClick={() => flashMsg("Вывод подарка — скоро")}
+                  >
+                    <span aria-hidden>↗</span> Вывести
+                  </button>
+                  <button
+                    type="button"
+                    className="btn gift-btn gift-btn-sell"
+                    onClick={() => flashMsg(`Продажа ${price.toFixed(2)} — скоро`)}
+                  >
+                    Продать {price.toFixed(2)} <TonIcon size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn gift-btn gift-btn-upgrade"
+                    onClick={() => onUpgrade(g)}
+                  >
+                    <span aria-hidden>📈</span> Улучшить
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
+      {flash ? (
+        <p className="mt-3 text-center text-xs text-[var(--gold)]" role="status">
+          {flash}
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+function UpgradeScreen({
+  gift,
+  onBack,
+  onOpenInventory,
+}: {
+  gift: ClaimedGift | null;
+  onBack: () => void;
+  onOpenInventory: () => void;
+}) {
+  const [chance, setChance] = useState(24);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string>("");
+
+  useEffect(() => {
+    setChance(18 + Math.floor(Math.random() * 20));
+    setResult("");
+  }, [gift?.id]);
+
+  const ring = 2 * Math.PI * 52;
+  const dash = (chance / 100) * ring;
+
+  function rollUpgrade() {
+    if (!gift || busy) return;
+    setBusy(true);
+    setResult("");
+    window.setTimeout(() => {
+      const ok = Math.random() * 100 < chance;
+      setResult(ok ? `Улучшено! ×${(gift.multiplier * 1.25).toFixed(2)}` : "Не повезло — подарок на месте");
+      if (ok) setChance((c) => Math.min(92, c + 4));
+      setBusy(false);
+    }, 900);
+  }
+
+  if (!gift) {
+    return (
+      <section className="fade-up px-4 pb-4 pt-1">
+        <SectionBack onBack={onBack} />
+        <h2 className="section-title">Улучшение</h2>
+        <p className="mt-6 text-center text-sm text-[var(--muted)]">
+          Выберите подарок в инвентаре
+        </p>
+        <button type="button" className="btn btn-purple mt-4 w-full py-3" onClick={onOpenInventory}>
+          Открыть инвентарь
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="fade-up px-4 pb-4 pt-1">
+      <SectionBack onBack={onBack} />
+      <h2 className="section-title">Улучшение</h2>
+      <p className="section-sub">Выбери подарок мечты</p>
+
+      <div className="upgrade-stage">
+        <div className="upgrade-ring-wrap" aria-hidden>
+          <svg viewBox="0 0 120 120" className="upgrade-ring-svg">
+            <circle cx="60" cy="60" r="52" className="upgrade-ring-track" />
+            <circle
+              cx="60"
+              cy="60"
+              r="52"
+              className="upgrade-ring-value"
+              style={{ strokeDasharray: `${dash} ${ring}` }}
+            />
+          </svg>
+          <div className="upgrade-ring-core">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={gift.imageUrl} alt="" />
+            <span className="upgrade-ring-pct">{chance}%</span>
+          </div>
+        </div>
+
+        <div className="upgrade-gift-meta">
+          <span className="gift-card-backdrop">
+            <span className="gift-card-dot" aria-hidden />
+            {gift.model}
+          </span>
+          <div className="upgrade-gift-name">{gift.name}</div>
+          <div className="upgrade-gift-sub">
+            #{gift.nftId} · сейчас ×{gift.multiplier.toFixed(2)}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="btn gift-btn gift-btn-upgrade upgrade-cta"
+        disabled={busy}
+        onClick={rollUpgrade}
+      >
+        {busy ? "Улучшаем…" : "Улучшить"}
+      </button>
+      {result ? (
+        <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
+          {result}
+        </p>
+      ) : (
+        <p className="mt-3 text-center text-xs text-[var(--muted)]">
+          Шанс успеха {chance}% · подарок остаётся у вас
+        </p>
+      )}
+    </section>
+  );
+}
+
+function AdminPanel({
+  player,
+  onClose,
+  onPlayerUpdate,
+}: {
+  player: SessionPlayer;
+  onClose: () => void;
+  onPlayerUpdate: (p: SessionPlayer) => void;
+}) {
+  const [users, setUsers] = useState<AdminPlayerRow[]>([]);
+  const [selectedId, setSelectedId] = useState(player.id);
+  const [starsInput, setStarsInput] = useState(String(Math.round(player.wallet.stars)));
+  const [tonInput, setTonInput] = useState(String(player.wallet.ton));
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const selected = users.find((u) => u.id === selectedId) ?? null;
+
+  async function loadUsers(opts?: { seedInputs?: boolean }) {
+    if (opts?.seedInputs) setLoading(true);
+    try {
+      const res = await fetch("/api/admin/players");
+      const data = (await res.json()) as { players?: AdminPlayerRow[]; error?: string };
+      if (!res.ok || !data.players) {
+        setStatus(data.error === "forbidden" ? "Нет доступа" : data.error || "Ошибка списка");
+        return;
+      }
+      setUsers(data.players);
+      if (opts?.seedInputs) {
+        const next =
+          data.players.find((u) => u.id === selectedId) ??
+          data.players.find((u) => u.id === player.id) ??
+          data.players[0];
+        if (next) {
+          setSelectedId(next.id);
+          setStarsInput(String(Math.round(next.stars)));
+          setTonInput(String(next.ton));
+        }
+      }
+    } catch {
+      setStatus("Сеть недоступна");
+    } finally {
+      if (opts?.seedInputs) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadUsers({ seedInputs: true });
+    const timer = window.setInterval(() => void loadUsers(), 20_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function selectUser(row: AdminPlayerRow) {
+    setSelectedId(row.id);
+    setStarsInput(String(Math.round(row.stars)));
+    setTonInput(String(row.ton));
+    setStatus("");
+  }
+
+  async function saveBalance() {
+    const stars = Math.round(Number(starsInput));
+    const ton = Number(tonInput);
+    if (!Number.isFinite(stars) || stars < 0) {
+      setStatus("Некорректные Stars");
+      return;
+    }
+    if (!Number.isFinite(ton) || ton < 0) {
+      setStatus("Некорректный TON");
+      return;
+    }
+    setBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/wallet/set-balance", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ playerId: selectedId, stars, ton }),
+      });
+      const data = (await res.json()) as {
+        player?: SessionPlayer;
+        self?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.player) {
+        setStatus(
+          data.error === "forbidden"
+            ? "Нет доступа"
+            : data.error === "player_not_found"
+              ? "Игрок не найден"
+              : data.error || "Ошибка",
+        );
+        return;
+      }
+      if (data.self) onPlayerUpdate(data.player);
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === selectedId
+            ? { ...u, stars: data.player!.wallet.stars, ton: data.player!.wallet.ton }
+            : u,
+        ),
+      );
+      setStatus(
+        `Сохранено: ${formatStars(data.player.wallet.stars)} ★ · ${formatTon(data.player.wallet.ton)} TON`,
+      );
+    } catch {
+      setStatus("Сеть недоступна");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const onlineCount = users.filter((u) => u.online).length;
+
+  return (
+    <div className="exchange-panel admin-panel mt-4">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-bold">Админ · игроки</div>
+          <div className="text-[10px] text-[var(--muted)]">
+            {loading
+              ? "Загрузка…"
+              : `${users.length} в базе · ${onlineCount} онлайн`}
+          </div>
+        </div>
+        <button type="button" className="btn btn-soft px-2 py-1 text-xs" onClick={onClose}>
+          Закрыть
+        </button>
+      </div>
+
+      <div className="admin-user-list mt-3">
+        {users.length === 0 && !loading ? (
+          <p className="px-2 py-4 text-center text-xs text-[var(--muted)]">Пока никого нет</p>
+        ) : (
+          users.map((u) => {
+            const active = u.id === selectedId;
+            const label = u.username ? `@${u.username}` : u.displayName;
+            return (
+              <button
+                key={u.id}
+                type="button"
+                className={`admin-user-row ${active ? "is-active" : ""}`}
+                onClick={() => selectUser(u)}
+              >
+                <span className={`admin-online-dot ${u.online ? "is-on" : ""}`} aria-hidden />
+                <span className="admin-user-meta">
+                  <span className="admin-user-name">{label}</span>
+                  <span className="admin-user-sub">
+                    {u.online ? "в сети" : "не в сети"}
+                    {u.telegramId != null ? ` · ${u.telegramId}` : " · demo"}
+                  </span>
+                </span>
+                <span className="admin-user-bal">
+                  {formatStars(u.stars)} ★
+                  <br />
+                  {formatTon(u.ton)} TON
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {selected ? (
+        <div className="mt-3 border-t border-white/10 pt-3">
+          <div className="text-xs font-semibold">
+            Баланс · {selected.username ? `@${selected.username}` : selected.displayName}
+            {selected.id === player.id ? " (вы)" : ""}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="exchange-field">
+              <span>Stars</span>
+              <input
+                inputMode="numeric"
+                value={starsInput}
+                onChange={(e) => setStarsInput(e.target.value)}
+              />
+            </label>
+            <label className="exchange-field">
+              <span>TON</span>
+              <input
+                inputMode="decimal"
+                value={tonInput}
+                onChange={(e) => setTonInput(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            className="btn btn-purple mt-3 w-full py-2.5 text-sm"
+            disabled={busy || loading}
+            onClick={() => void saveBalance()}
+          >
+            {busy ? "Сохраняем…" : "Сохранить баланс"}
+          </button>
+          <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
+            Баланс пишется в базу и остаётся после выхода из мини-приложения
+          </p>
+        </div>
+      ) : null}
+
+      {status ? (
+        <p className="mt-2 text-center text-xs text-[var(--gold)]" role="status">
+          {status}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

@@ -1,8 +1,18 @@
 import { sql } from "./db";
-import type { Player, SessionPlayer, Wallet } from "./types";
+import type { AdminPlayerRow, Player, SessionPlayer, Wallet } from "./types";
+
+/** Seen within this window counts as online in the admin panel. */
+export const ONLINE_WINDOW_MS = 90_000;
 
 function toNumber(value: string | number): number {
   return typeof value === "number" ? value : Number(value);
+}
+
+function isOnline(lastSeenAt: string | null | undefined): boolean {
+  if (!lastSeenAt) return false;
+  const ts = Date.parse(lastSeenAt);
+  if (!Number.isFinite(ts)) return false;
+  return Date.now() - ts <= ONLINE_WINDOW_MS;
 }
 
 export function toWallet(player: Player): Wallet {
@@ -26,6 +36,29 @@ export function toSessionPlayer(player: Player, demo: boolean): SessionPlayer {
 export async function getPlayer(id: string): Promise<Player | null> {
   const rows = await sql<Player>("select * from players where id = $1", [id]);
   return rows[0] ?? null;
+}
+
+export async function touchLastSeen(playerId: string): Promise<void> {
+  await sql(`update players set last_seen_at = now() where id = $1`, [playerId]);
+}
+
+export async function listPlayersForAdmin(limit = 200): Promise<AdminPlayerRow[]> {
+  const rows = await sql<Player>(
+    `select * from players
+     order by coalesce(last_seen_at, updated_at) desc nulls last
+     limit $1`,
+    [Math.min(Math.max(limit, 1), 500)],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    telegramId: row.telegram_id == null ? null : Number(row.telegram_id),
+    username: row.username,
+    displayName: row.display_name,
+    stars: toNumber(row.stars_balance),
+    ton: toNumber(row.ton_balance),
+    online: isOnline(row.last_seen_at),
+    lastSeenAt: row.last_seen_at ?? null,
+  }));
 }
 
 export async function upsertTelegramPlayer(input: {
@@ -80,6 +113,56 @@ export async function creditBalance(
      values ($1, $2, $3, $4, $5::jsonb)`,
     [playerId, currency, amount, kind, JSON.stringify(meta)],
   );
+  return rows[0];
+}
+
+/** Absolute balance set (admin / exchange panel). */
+export async function setBalances(
+  playerId: string,
+  input: { stars?: number; ton?: number },
+  meta: Record<string, unknown> = {},
+): Promise<Player> {
+  if (input.stars == null && input.ton == null) {
+    throw new Error("nothing_to_set");
+  }
+  if (input.stars != null && (!Number.isFinite(input.stars) || input.stars < 0)) {
+    throw new Error("bad_stars");
+  }
+  if (input.ton != null && (!Number.isFinite(input.ton) || input.ton < 0)) {
+    throw new Error("bad_ton");
+  }
+
+  const before = await getPlayer(playerId);
+  if (!before) throw new Error("player_not_found");
+
+  const stars = input.stars != null ? input.stars : toNumber(before.stars_balance);
+  const ton = input.ton != null ? input.ton : toNumber(before.ton_balance);
+
+  const rows = await sql<Player>(
+    `update players
+     set stars_balance = $2, ton_balance = $3, updated_at = now()
+     where id = $1
+     returning *`,
+    [playerId, stars, ton],
+  );
+  if (!rows[0]) throw new Error("player_not_found");
+
+  const dStars = stars - toNumber(before.stars_balance);
+  const dTon = ton - toNumber(before.ton_balance);
+  if (dStars !== 0) {
+    await sql(
+      `insert into ledger (player_id, currency, amount, kind, meta)
+       values ($1, 'stars', $2, 'admin_set', $3::jsonb)`,
+      [playerId, dStars, JSON.stringify(meta)],
+    );
+  }
+  if (dTon !== 0) {
+    await sql(
+      `insert into ledger (player_id, currency, amount, kind, meta)
+       values ($1, 'ton', $2, 'admin_set', $3::jsonb)`,
+      [playerId, dTon, JSON.stringify(meta)],
+    );
+  }
   return rows[0];
 }
 
