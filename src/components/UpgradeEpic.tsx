@@ -154,7 +154,8 @@ export function UpgradeEpic({
   return (
     <section className="upgrade-epic fade-up">
       <div className="upgrade-gauge" aria-hidden>
-        <svg viewBox="0 0 220 220" className="upgrade-gauge-svg">
+        {/* Extra viewBox margin so 0 / 50 / 100 sit outside the ring */}
+        <svg viewBox="0 0 260 260" className="upgrade-gauge-svg">
           <defs>
             <linearGradient id="upgrade-green" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#16a34a" />
@@ -169,14 +170,14 @@ export function UpgradeEpic({
             </filter>
           </defs>
 
-          {/* Track */}
-          <circle cx="110" cy="110" r="88" className="upgrade-gauge-track" />
+          {/* Track — centered in padded viewBox */}
+          <circle cx="130" cy="130" r="88" className="upgrade-gauge-track" />
 
           {/* Chance arc (bottom-centered) */}
           {chance > 0 ? (
             <circle
-              cx="110"
-              cy="110"
+              cx="130"
+              cy="130"
               r="88"
               className="upgrade-gauge-arc"
               style={{
@@ -190,10 +191,10 @@ export function UpgradeEpic({
           {Array.from({ length: 40 }, (_, i) => {
             const a = (i / 40) * Math.PI * 2 - Math.PI / 2;
             const major = i % 10 === 0;
-            const x1 = 110 + Math.cos(a) * (major ? 78 : 82);
-            const y1 = 110 + Math.sin(a) * (major ? 78 : 82);
-            const x2 = 110 + Math.cos(a) * 88;
-            const y2 = 110 + Math.sin(a) * 88;
+            const x1 = 130 + Math.cos(a) * (major ? 78 : 82);
+            const y1 = 130 + Math.sin(a) * (major ? 78 : 82);
+            const x2 = 130 + Math.cos(a) * 88;
+            const y2 = 130 + Math.sin(a) * 88;
             return (
               <line
                 key={i}
@@ -206,22 +207,29 @@ export function UpgradeEpic({
             );
           })}
 
+          {/* Scale labels outside the ring */}
+          <text x="130" y="22" textAnchor="middle" className="upgrade-gauge-num">
+            100
+          </text>
+          <text x="22" y="134" textAnchor="middle" className="upgrade-gauge-num">
+            50
+          </text>
+          <text x="238" y="134" textAnchor="middle" className="upgrade-gauge-num">
+            50
+          </text>
+          <text x="130" y="248" textAnchor="middle" className="upgrade-gauge-num">
+            0
+          </text>
+
           {/* Needle */}
           <g
             className={`upgrade-gauge-needle${spinning ? " is-spinning" : ""}`}
             style={{ transform: `rotate(${needleDeg}deg)` }}
           >
-            <line x1="110" y1="110" x2="110" y2="28" filter="url(#upgrade-glow)" />
-            <circle cx="110" cy="110" r="6" className="upgrade-gauge-hub" />
+            <line x1="130" y1="130" x2="130" y2="48" filter="url(#upgrade-glow)" />
+            <circle cx="130" cy="130" r="6" className="upgrade-gauge-hub" />
           </g>
         </svg>
-
-        <div className="upgrade-gauge-labels">
-          <span className="upgrade-gauge-lab upgrade-gauge-lab-100">100</span>
-          <span className="upgrade-gauge-lab upgrade-gauge-lab-50l">50</span>
-          <span className="upgrade-gauge-lab upgrade-gauge-lab-50r">50</span>
-          <span className="upgrade-gauge-lab upgrade-gauge-lab-0">0</span>
-        </div>
 
         <div className="upgrade-gauge-core">
           {source ? (

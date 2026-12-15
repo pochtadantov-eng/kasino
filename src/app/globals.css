@@ -1381,7 +1381,7 @@ body {
   stroke: url(#upgrade-green);
   stroke-width: 14;
   stroke-linecap: butt;
-  transform-origin: 110px 110px;
+  transform-origin: 130px 130px;
   transform: rotate(-90deg);
   transition: stroke-dasharray 0.35s ease, stroke-dashoffset 0.35s ease;
   filter: url(#upgrade-glow);
@@ -1398,8 +1398,15 @@ body {
 }
 
 .upgrade-gauge-needle {
-  transform-origin: 110px 110px;
+  transform-origin: 130px 130px;
   transition: transform 2.1s cubic-bezier(0.12, 0.7, 0.1, 1);
+}
+
+.upgrade-gauge-num {
+  fill: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 750;
+  font-family: inherit;
 }
 
 .upgrade-gauge-needle line {
@@ -1414,44 +1421,8 @@ body {
   stroke-width: 2;
 }
 
-.upgrade-gauge-labels {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.55);
-}
-
-.upgrade-gauge-lab {
-  position: absolute;
-}
-
-.upgrade-gauge-lab-100 {
-  top: 8%;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.upgrade-gauge-lab-50l {
-  top: 50%;
-  left: 7%;
-  transform: translateY(-50%);
-}
-
-.upgrade-gauge-lab-50r {
-  top: 50%;
-  right: 7%;
-  transform: translateY(-50%);
-}
-
-.upgrade-gauge-lab-0 {
-  bottom: 8%;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
 .upgrade-gauge-core {
+  /* Keep core inside the ring: ring r=88 in 260 viewBox → ~16% margin each side */
   position: absolute;
   inset: 22%;
   border-radius: 50%;
