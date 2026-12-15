@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
+import { RocketPlate } from "@/components/RocketPlate";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
+import { loadClaimedGifts, type ClaimedGift } from "@/lib/claimedGifts";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId = "home" | "play" | "wallet" | "rating" | "inventory" | "giveaways";
@@ -347,6 +349,10 @@ export function CasinoApp() {
       {tab === "home" ? (
         <HomeScreen
           onOpenGame={openGame}
+          onGiftClaimed={(gift) => {
+            haptic();
+            setStatus(`NFT забран: ${gift.model} #${gift.nftId}`);
+          }}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
@@ -513,12 +519,7 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "inventory" ? (
-        <Placeholder
-          title="Инвентарь"
-          text="Здесь появятся ваши предметы и награды."
-        />
-      ) : null}
+      {tab === "inventory" ? <InventoryScreen /> : null}
 
       {tab === "giveaways" ? (
         <Placeholder
@@ -559,10 +560,12 @@ export function CasinoApp() {
 
 function HomeScreen({
   onOpenGame,
+  onGiftClaimed,
   demo,
   inTelegram,
 }: {
   onOpenGame: (id: GameId) => void;
+  onGiftClaimed?: (gift: ClaimedGift) => void;
   demo: boolean;
   inTelegram: boolean;
 }) {
@@ -571,37 +574,7 @@ function HomeScreen({
       <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
       <div className="preview-stack">
-        <button
-          type="button"
-          className="preview-card"
-          style={{
-            background:
-              "linear-gradient(120deg, #4fc3f7 0%, #1e88e5 45%, #0d47a1 100%)",
-          }}
-          onClick={() => onOpenGame("dice")}
-        >
-          <span className="badge badge-hot">ХИТ</span>
-          <div className="preview-title">РАКЕТКА</div>
-          <div className="preview-sub">Кости high/low · множитель ×1.92</div>
-          <span className="mult-chip" style={{ right: 16, top: 18, animationDelay: "0.2s" }}>
-            x1.92
-          </span>
-          <span className="mult-chip" style={{ right: 88, top: 52, animationDelay: "0.7s" }}>
-            x2.00
-          </span>
-          <span
-            className="orb"
-            style={{
-              right: 14,
-              bottom: 8,
-              width: 56,
-              height: 56,
-              background: "radial-gradient(circle at 30% 30%, #fff59d, #ff9100)",
-              boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
-            }}
-            aria-hidden
-          />
-        </button>
+        <RocketPlate onOpenGame={() => onOpenGame("dice")} onClaimed={onGiftClaimed} />
 
         <button
           type="button"
@@ -795,6 +768,48 @@ function Placeholder({ title, text }: { title: string; text: string }) {
     <section className="fade-up px-4 py-10 text-center">
       <h2 className="text-xl font-bold">{title}</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">{text}</p>
+    </section>
+  );
+}
+
+function InventoryScreen() {
+  const [items, setItems] = useState<ClaimedGift[]>([]);
+
+  useEffect(() => {
+    setItems(loadClaimedGifts());
+    const onStorage = () => setItems(loadClaimedGifts());
+    window.addEventListener("storage", onStorage);
+    const timer = window.setInterval(() => setItems(loadClaimedGifts()), 1200);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  return (
+    <section className="fade-up px-4 py-6">
+      <h2 className="text-xl font-bold">Инвентарь</h2>
+      <p className="mt-1 text-sm text-[var(--muted)]">
+        NFT с ракетки — забери подарок после взрыва
+      </p>
+      {items.length === 0 ? (
+        <p className="mt-10 text-center text-sm text-[var(--muted)]">
+          Пока пусто. Смотри плашку РАКЕТКА на главной.
+        </p>
+      ) : (
+        <div className="inventory-grid mt-4">
+          {items.map((g) => (
+            <div key={g.id} className="inventory-item">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={g.imageUrl} alt="" width={64} height={64} />
+              <div className="inventory-item-title">
+                {g.model} #{g.nftId}
+              </div>
+              <div className="inventory-item-sub">x{g.multiplier.toFixed(2)}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
