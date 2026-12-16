@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GiftLottie } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
 import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
 import type { CaseDef, CasePrize } from "@/lib/cases";
@@ -159,6 +160,8 @@ function PrizeTile({ tile }: { tile: Tile }) {
 }
 
 export function CasesScreen({
+  selectedId,
+  onSelect,
   player,
   onPlayerUpdate,
   onOpenInventory,
@@ -166,6 +169,8 @@ export function CasesScreen({
   onUpgrade,
   onStatus,
 }: {
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
   player: SessionPlayer;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onOpenInventory: () => void;
@@ -175,7 +180,6 @@ export function CasesScreen({
 }) {
   const [cases, setCases] = useState<ApiCase[]>([]);
   const [loadError, setLoadError] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [strip, setStrip] = useState<Tile[]>([]);
   const [shift, setShift] = useState(0);
   const [animate, setAnimate] = useState(false);
@@ -231,6 +235,17 @@ export function CasesScreen({
     };
   }, []);
 
+  useEffect(() => {
+    if (!selectedId || busy) return;
+    const c = cases.find((x) => x.id === selectedId);
+    if (c) {
+      setAnimate(false);
+      setShift(0);
+      setStrip(buildStrip(c, null));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, cases]);
+
   const showIdleStrip = useCallback((c: ApiCase) => {
     setAnimate(false);
     setShift(0);
@@ -239,18 +254,11 @@ export function CasesScreen({
 
   function selectCase(c: ApiCase) {
     if (busy) return;
-    setSelectedId(c.id);
+    onSelect(c.id);
     setError("");
     setOutcome(null);
     showIdleStrip(c);
     window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
-  }
-
-  function backToList() {
-    if (busy) return;
-    setSelectedId(null);
-    setOutcome(null);
-    setError("");
   }
 
   function finishSpin() {
@@ -403,8 +411,7 @@ export function CasesScreen({
     );
   }
 
-  const plus = selected.prizes.filter((p) => p.value > selected.price);
-  const minus = selected.prizes.filter((p) => p.value <= selected.price);
+  const prizes = [...selected.prizes].sort((a, b) => b.value - a.value);
 
   return (
     <section
@@ -412,26 +419,19 @@ export function CasesScreen({
       style={{ ["--case-accent" as string]: selected.accent }}
     >
       <div className="case-head">
-        <button
-          type="button"
-          className="case-back"
-          onClick={backToList}
-          disabled={busy}
-        >
-          ← Кейсы
-        </button>
-        <div className="case-head-title">
-          <h2 className="section-title" style={{ margin: 0 }}>
-            {selected.name}
-          </h2>
-          <span className="case-head-price">
-            <TonIcon size={16} /> {formatTon(selected.price)} TON
-          </span>
-        </div>
+        <h2 className="section-title" style={{ margin: 0 }}>
+          {selected.name}
+        </h2>
+        <span className="case-head-price">
+          <TonIcon size={16} /> {formatTon(selected.price)} TON
+        </span>
       </div>
       <p className="mb-3 text-xs text-[var(--muted)]">{selected.tagline}</p>
 
-      <div className="case-roll" ref={viewportRef}>
+      <div
+        className={`case-roll${busy ? " is-spinning" : ""}`}
+        ref={viewportRef}
+      >
         <div className="case-marker" aria-hidden />
         <div
           className={`case-track${animate ? " is-animating" : ""}`}
@@ -482,19 +482,9 @@ export function CasesScreen({
         </p>
       ) : null}
 
-      <h3 className="case-sub">
-        В плюс · выше {formatTon(selected.price)} TON
-      </h3>
       <ul className="case-prizes">
-        {plus.map((p) => (
-          <PrizeRow key={p.id} prize={p} />
-        ))}
-      </ul>
-
-      <h3 className="case-sub case-sub-loss">В минус · ниже цены</h3>
-      <ul className="case-prizes">
-        {minus.map((p) => (
-          <PrizeRow key={p.id} prize={p} />
+        {prizes.map((p) => (
+          <PrizeRow key={p.id} prize={p} price={selected.price} />
         ))}
       </ul>
 
@@ -527,10 +517,10 @@ export function CasesScreen({
                 </h3>
                 <div className="upgrade-win-card">
                   {outcome.prize.gift ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={sharpenGiftUrl(outcome.prize.gift.imageUrl, "large")}
-                      alt=""
+                    <GiftLottie
+                      slug={outcome.prize.gift.slug}
+                      nftId={outcome.prize.gift.nftId}
+                      imageUrl={outcome.prize.gift.imageUrl}
                       className="upgrade-win-img"
                     />
                   ) : (
@@ -596,30 +586,27 @@ export function CasesScreen({
   );
 }
 
-function PrizeRow({ prize }: { prize: CasePrize }) {
+function PrizeRow({ prize, price }: { prize: CasePrize; price: number }) {
   return (
-    <li className="case-prize">
+    <li className={`case-prize${prize.value > price ? " is-profit" : ""}`}>
       <span className="case-prize-icon">
         {prize.kind === "gift" && prize.slug ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={giftImageUrl(prize.slug, 12, "medium")}
             alt=""
-            width={36}
-            height={36}
+            width={52}
+            height={52}
             loading="lazy"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).style.visibility = "hidden";
             }}
           />
         ) : (
-          <TonIcon size={26} />
+          <TonIcon size={38} />
         )}
       </span>
-      <span className="case-prize-name">
-        {prize.kind === "gift" ? prize.name : "TON"}
-        <small>{formatTon(prize.value)} TON</small>
-      </span>
+      <span className="case-prize-val">{formatTon(prize.value)} TON</span>
       <span className="case-prize-chance">{pct(prize.chance)}</span>
     </li>
   );
