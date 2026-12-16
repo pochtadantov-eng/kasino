@@ -1,17 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  createReadyLiveWin,
-  seedLiveWins,
-  sharpenGiftUrl,
-  type LiveWin,
-} from "@/lib/telegramGifts";
+import { sharpenGiftUrl, type LiveWin } from "@/lib/telegramGifts";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 const MAX_ITEMS = 16;
 /** Tile width + gap — must match CSS (.live-win width 72 + gap 8) */
 const STEP_PX = 80;
+const POLL_MS = 3500;
 
 export function LiveWinsRail({
   inTelegram,
@@ -20,25 +16,18 @@ export function LiveWinsRail({
   inTelegram: boolean;
   demo: boolean;
 }) {
-  const [wins, setWins] = useState<LiveWin[]>(() => seedLiveWins(8));
+  const [wins, setWins] = useState<LiveWin[]>([]);
   const [shift, setShift] = useState(0);
   const [animate, setAnimate] = useState(false);
   const busyRef = useRef(false);
+  const seenRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
 
-    async function pushOne() {
-      if (!alive) return;
-      if (busyRef.current) {
-        timer = setTimeout(() => void pushOne(), 100);
-        return;
-      }
-
-      const win = await createReadyLiveWin();
-      if (!alive) return;
-
+    async function pushNew(win: LiveWin) {
+      if (!alive || busyRef.current) return;
       busyRef.current = true;
       setAnimate(false);
       setShift(-STEP_PX);
@@ -55,12 +44,36 @@ export function LiveWinsRail({
       window.setTimeout(() => {
         busyRef.current = false;
       }, 220);
-
-      const delay = 400 + Math.random() * 300;
-      timer = setTimeout(() => void pushOne(), delay);
     }
 
-    timer = setTimeout(() => void pushOne(), 300);
+    async function poll() {
+      if (!alive) return;
+      try {
+        const res = await fetch("/api/live/wins");
+        if (res.ok) {
+          const data = (await res.json()) as { wins?: LiveWin[] };
+          const list = Array.isArray(data.wins) ? data.wins : [];
+          if (seenRef.current.size === 0) {
+            // First load: show recent real wins without fabricating extras
+            for (const w of list.slice(0, 8).reverse()) {
+              seenRef.current.add(w.id);
+            }
+            if (alive) setWins(list.slice(0, MAX_ITEMS));
+          } else {
+            const fresh = list.filter((w) => !seenRef.current.has(w.id));
+            for (const w of fresh.reverse()) {
+              seenRef.current.add(w.id);
+              await pushNew(w);
+            }
+          }
+        }
+      } catch {
+        /* keep current rail */
+      }
+      if (alive) timer = setTimeout(() => void poll(), POLL_MS);
+    }
+
+    void poll();
     return () => {
       alive = false;
       clearTimeout(timer);
@@ -78,14 +91,18 @@ export function LiveWinsRail({
         <span className="live-side-label">онлайн</span>
       </div>
 
-      <div className="live-rail" aria-label="Онлайн-лента подарков" aria-live="polite">
+      <div className="live-rail" aria-label="Онлайн-лента выигрышей" aria-live="polite">
         <div
           className={`live-rail-track ${animate ? "is-animating" : ""}`}
           style={{ transform: `translate3d(${shift}px,0,0)` }}
         >
-          {wins.map((win) => (
-            <LiveWinTile key={win.id} win={win} />
-          ))}
+          {wins.length === 0 ? (
+            <div className="live-win live-win-empty" aria-hidden>
+              <div className="live-win-media live-win-media-empty" />
+            </div>
+          ) : (
+            wins.map((win) => <LiveWinTile key={win.id} win={win} />)
+          )}
         </div>
       </div>
     </div>
