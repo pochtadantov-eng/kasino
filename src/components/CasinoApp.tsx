@@ -1209,7 +1209,7 @@ function InventoryScreen({
         </div>
       ) : null}
 
-      {sheet ? (
+      {sheet?.kind === "sell" && sheet.gift ? (
         <div className="inv-sheet-backdrop" onClick={() => setSheet(null)}>
           <div
             className="inv-sheet"
@@ -1217,59 +1217,78 @@ function InventoryScreen({
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
           >
-            {sheet.kind === "sell" && sheet.gift ? (
-              <>
-                <h3 className="inv-sheet-title">Продать подарок</h3>
-                <p className="inv-sheet-text">
-                  {sheet.gift.name} · {sheet.gift.model}
+            <h3 className="inv-sheet-title">Продать подарок</h3>
+            <p className="inv-sheet-text">
+              {sheet.gift.name} · {sheet.gift.model}
+              <br />
+              Получите {priceOf(sheet.gift).toFixed(2)} TON на баланс
+              {floorSource ? (
+                <>
                   <br />
-                  Получите {priceOf(sheet.gift).toFixed(2)} TON на баланс
-                  {floorSource ? (
-                    <>
-                      <br />
-                      <span className="text-[11px]">Floor {floorSource}</span>
-                    </>
-                  ) : null}
-                </p>
-                <button
-                  type="button"
-                  className="btn gift-btn gift-btn-sell w-full"
-                  onClick={() => confirmSell(sheet.gift!)}
-                >
-                  Подтвердить продажу
-                </button>
-                <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
-                  Отмена
-                </button>
-              </>
-            ) : null}
+                  <span className="text-[11px]">Floor {floorSource}</span>
+                </>
+              ) : null}
+            </p>
+            <button
+              type="button"
+              className="btn gift-btn gift-btn-sell w-full"
+              onClick={() => confirmSell(sheet.gift!)}
+            >
+              Подтвердить продажу
+            </button>
+            <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
+              Отмена
+            </button>
+          </div>
+        </div>
+      ) : null}
 
-            {sheet.kind === "withdraw" ? (
-              <>
-                <h3 className="inv-sheet-title">Вывести подарок</h3>
-                <p className="inv-sheet-text">
-                  Отправьте NFT в <strong>@giftbackpack</strong>
-                  {sheet.gift ? (
-                    <>
-                      <br />
-                      {sheet.gift.name} #{sheet.gift.nftId}
-                    </>
-                  ) : null}
-                </p>
-                <a
-                  className="btn gift-btn gift-btn-withdraw w-full"
-                  href="https://t.me/giftbackpack"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Открыть @giftbackpack
-                </a>
-                <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
-                  Закрыть
-                </button>
-              </>
-            ) : null}
-
+      {sheet?.kind === "withdraw" ? (
+        <div className="inv-modal-backdrop" onClick={() => setSheet(null)}>
+          <div
+            className="inv-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inv-withdraw-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="inv-modal-close"
+              aria-label="Закрыть"
+              onClick={() => setSheet(null)}
+            >
+              ×
+            </button>
+            <h3 id="inv-withdraw-title" className="inv-modal-title">
+              Вывести подарок
+            </h3>
+            <p className="inv-modal-text">
+              {sheet.gift ? (
+                <>
+                  {sheet.gift.name} #{sheet.gift.nftId}
+                  <br />
+                </>
+              ) : null}
+              Отправьте NFT в <strong>@giftbackpack</strong>
+            </p>
+            <div className="inv-modal-actions">
+              <a
+                className="btn gift-btn gift-btn-withdraw w-full"
+                href="https://t.me/giftbackpack"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Отправить на вывод
+              </a>
+              <button
+                type="button"
+                className="btn btn-soft w-full py-2.5"
+                onClick={() => setSheet(null)}
+              >
+                В инвентарь
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
