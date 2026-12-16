@@ -124,8 +124,12 @@ export function UpgradeEpic({
   const [needleDeg, setNeedleDeg] = useState(0);
   const [result, setResult] = useState("");
   const [resultKind, setResultKind] = useState<"win" | "lose" | "">("");
-  const [winPrize, setWinPrize] = useState<ClaimedGift | null>(null);
-  const [winPrizeTon, setWinPrizeTon] = useState(0);
+  const [outcome, setOutcome] = useState<null | {
+    kind: "win" | "lose";
+    gift: ClaimedGift;
+    ton: number;
+    chance: number;
+  }>(null);
   const spinTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -242,50 +246,59 @@ export function UpgradeEpic({
     setSource(prize);
     setTarget(null);
     setPreset(null);
-    setWinPrize(prize);
-    setWinPrizeTon(wonTon);
     return prize;
   }
 
-  function applyLose(src: ClaimedGift) {
+  function applyLose(src: ClaimedGift, lostChance: number, lostTon: number) {
+    const snapshot = { ...src };
     removeClaimedGift(src.id);
     setSource(null);
     setTarget(null);
     setPreset(null);
-    setWinPrize(null);
+    setOutcome({ kind: "lose", gift: snapshot, ton: lostTon, chance: lostChance });
   }
 
-  function closeWinModal() {
-    setWinPrize(null);
+  function closeOutcomeModal() {
+    setOutcome(null);
   }
 
   function onWinUpgrade() {
-    if (!winPrize) return;
-    setSource(winPrize);
+    if (!outcome || outcome.kind !== "win") return;
+    setSource(outcome.gift);
     setTarget(null);
     setPreset(null);
     setResult("");
     setResultKind("");
     setNeedleDeg(0);
-    closeWinModal();
+    closeOutcomeModal();
   }
 
   function onWinSell() {
-    if (!winPrize) return;
-    const price = winPrizeTon || giftTonPrice(winPrize.slug, winPrize.multiplier, floors);
-    removeClaimedGift(winPrize.id);
-    onSellGift?.(winPrize, price);
+    if (!outcome || outcome.kind !== "win") return;
+    const prize = outcome.gift;
+    const price = outcome.ton || giftTonPrice(prize.slug, prize.multiplier, floors);
+    removeClaimedGift(prize.id);
+    onSellGift?.(prize, price);
     setSource(null);
     setTarget(null);
     setPreset(null);
     setResult(`Продано за ${formatTon(price)} TON`);
     setResultKind("");
-    closeWinModal();
+    closeOutcomeModal();
   }
 
   function onWinInventory() {
-    closeWinModal();
+    closeOutcomeModal();
     onOpenInventory();
+  }
+
+  function onLoseRetry() {
+    closeOutcomeModal();
+    setResult("");
+    setResultKind("");
+    setNeedleDeg(0);
+    setInventory(ensureStarterGifts());
+    setSheet("source");
   }
 
   function rollUpgrade() {
@@ -298,6 +311,7 @@ export function UpgradeEpic({
     setSpinning(true);
     setResult("");
     setResultKind("");
+    setOutcome(null);
 
     const land = Math.random() * 360;
     const win = inGreenZone(land, live.chance);
@@ -311,13 +325,10 @@ export function UpgradeEpic({
       setSpinning(false);
       if (win) {
         const prize = applyWin(source, target, targetTon, live.mult);
-        setResult(
-          `Выигрыш! ${prize.name} · ${formatTon(targetTon)} TON · шанс был ${live.chance}%`,
-        );
+        setOutcome({ kind: "win", gift: prize, ton: targetTon, chance: live.chance });
         setResultKind("win");
       } else {
-        applyLose(source);
-        setResult(`Проигрыш — подарок сгорел · шанс был ${live.chance}%`);
+        applyLose(source, live.chance, sourceTon);
         setResultKind("lose");
       }
       setBusy(false);
@@ -565,41 +576,67 @@ export function UpgradeEpic({
         <p className="upgrade-epic-hint">{oddsLine}</p>
       ) : null}
 
-      {winPrize ? (
+      {outcome ? (
         <div className="upgrade-win-backdrop" role="presentation">
           <div
-            className="upgrade-win-modal"
+            className={`upgrade-win-modal${outcome.kind === "lose" ? " is-lose" : ""}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="upgrade-win-title"
           >
-            <p className="upgrade-win-eyebrow">Вы выиграли</p>
+            <button
+              type="button"
+              className="upgrade-win-close"
+              aria-label="Закрыть"
+              onClick={closeOutcomeModal}
+            >
+              ×
+            </button>
+            <p className={`upgrade-win-eyebrow${outcome.kind === "lose" ? " is-lose" : ""}`}>
+              {outcome.kind === "win" ? "Вы выиграли" : "Вы проиграли"}
+            </p>
             <h3 id="upgrade-win-title" className="upgrade-win-title">
-              {winPrize.name}
+              {outcome.gift.name}
             </h3>
             <div className="upgrade-win-card">
-              <GiftThumb url={winPrize.imageUrl} className="upgrade-win-img" />
+              <GiftThumb url={outcome.gift.imageUrl} className="upgrade-win-img" />
               <div className="upgrade-win-meta">
-                <span className="upgrade-win-model">{winPrize.model}</span>
+                <span className="upgrade-win-model">{outcome.gift.model}</span>
                 <span className="upgrade-win-price">
-                  #{winPrize.nftId} · {formatTon(winPrizeTon)} TON
+                  #{outcome.gift.nftId} · {formatTon(outcome.ton)} TON
+                  {outcome.kind === "lose" ? ` · шанс был ${outcome.chance}%` : ""}
                 </span>
               </div>
             </div>
+            {outcome.kind === "lose" ? (
+              <p className="upgrade-lose-chance">Шанс был {outcome.chance}%</p>
+            ) : null}
             <div className="upgrade-win-actions">
-              <button type="button" className="upgrade-win-btn upgrade-win-btn-upgrade" onClick={onWinUpgrade}>
-                Улучшить
-              </button>
-              <button type="button" className="upgrade-win-btn upgrade-win-btn-sell" onClick={onWinSell}>
-                Продать
-              </button>
-              <button
-                type="button"
-                className="upgrade-win-btn upgrade-win-btn-inv"
-                onClick={onWinInventory}
-              >
-                В инвентарь
-              </button>
+              {outcome.kind === "win" ? (
+                <>
+                  <button
+                    type="button"
+                    className="upgrade-win-btn upgrade-win-btn-upgrade"
+                    onClick={onWinUpgrade}
+                  >
+                    Улучшить
+                  </button>
+                  <button type="button" className="upgrade-win-btn upgrade-win-btn-sell" onClick={onWinSell}>
+                    Продать
+                  </button>
+                  <button
+                    type="button"
+                    className="upgrade-win-btn upgrade-win-btn-inv"
+                    onClick={onWinInventory}
+                  >
+                    В инвентарь
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="upgrade-win-btn upgrade-win-btn-retry" onClick={onLoseRetry}>
+                  Повторить
+                </button>
+              )}
             </div>
           </div>
         </div>
