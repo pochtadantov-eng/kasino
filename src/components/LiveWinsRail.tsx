@@ -75,10 +75,10 @@ export function LiveWinsRail({
     >
       <div className="live-side" aria-hidden>
         <span className="live-dot" />
-        <span className="live-side-label">онлайн</span>
+        <span className="live-side-label">демо</span>
       </div>
 
-      <div className="live-rail" aria-label="Онлайн-лента подарков" aria-live="polite">
+      <div className="live-rail" aria-label="Демо-лента подарков" aria-live="polite">
         <div
           className={`live-rail-track ${animate ? "is-animating" : ""}`}
           style={{ transform: `translate3d(${shift}px,0,0)` }}
