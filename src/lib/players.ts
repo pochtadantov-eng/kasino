@@ -184,6 +184,45 @@ export async function debitBalance(
   return rows[0];
 }
 
+export async function settleCaseOpen(input: {
+  playerId: string;
+  caseId: string;
+  price: number;
+  /** TON credited to the wallet (0 when the prize is a gift). */
+  creditTon: number;
+  /** Prize value in TON for stats (gift floor or TON amount). */
+  prizeValue: number;
+  result: Record<string, unknown>;
+}): Promise<Player> {
+  let player = await debitBalance(input.playerId, "ton", input.price);
+  if (input.creditTon > 0) {
+    player = await creditBalance(input.playerId, "ton", input.creditTon, "case_prize", {
+      caseId: input.caseId,
+    });
+  }
+  await sql(
+    `insert into bets (player_id, game, currency, stake, payout, result)
+     values ($1, $2, 'ton', $3, $4, $5::jsonb)`,
+    [
+      input.playerId,
+      `case_${input.caseId}`,
+      input.price,
+      input.prizeValue,
+      JSON.stringify(input.result),
+    ],
+  );
+  await sql(
+    `insert into ledger (player_id, currency, amount, kind, meta)
+     values ($1, 'ton', $2, 'case_open', $3::jsonb)`,
+    [
+      input.playerId,
+      -input.price,
+      JSON.stringify({ caseId: input.caseId, prizeValue: input.prizeValue }),
+    ],
+  );
+  return player;
+}
+
 export async function settleBet(input: {
   playerId: string;
   game: string;

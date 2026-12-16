@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
+import { CasesScreen } from "@/components/CasesScreen";
 import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { RocketPlate } from "@/components/RocketPlate";
@@ -27,6 +28,7 @@ type TabId =
   | "inventory"
   | "invite"
   | "rewards"
+  | "cases"
   | "upgrade";
 type Payments = {
   stars: boolean;
@@ -225,9 +227,14 @@ export function CasinoApp() {
     setTab("hub");
   }
 
+  function openCases() {
+    haptic();
+    setTab("cases");
+  }
+
   function openUpgrade(gift?: ClaimedGift | null) {
     haptic();
-    setReturnTab(tab === "inventory" || tab === "hub" ? tab : "home");
+    setReturnTab(tab === "inventory" || tab === "hub" || tab === "cases" ? tab : "home");
     setUpgradeGift(gift ?? null);
     setTab("upgrade");
   }
@@ -491,6 +498,7 @@ export function CasinoApp() {
         <HomeScreen
           onOpenGame={openGame}
           onOpenPlayHub={openPlayHub}
+          onOpenCases={openCases}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
@@ -500,6 +508,7 @@ export function CasinoApp() {
         <EpicHome
           onOpenGame={openGame}
           onOpenUpgrade={() => openUpgrade()}
+          onOpenCases={openCases}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
@@ -647,6 +656,17 @@ export function CasinoApp() {
         </section>
       ) : null}
 
+      {tab === "cases" ? (
+        <CasesScreen
+          player={player}
+          onPlayerUpdate={(p) => setPlayer(p)}
+          onOpenInventory={() => setTab("inventory")}
+          onOpenWallet={() => setTab("wallet")}
+          onUpgrade={openUpgrade}
+          onStatus={setStatus}
+        />
+      ) : null}
+
       {tab === "wallet" ? (
         <WalletScreen
           payments={payments}
@@ -733,7 +753,11 @@ export function CasinoApp() {
             type="button"
             className={`nav-item ${
               tab === id ||
-              (id === "home" && (tab === "play" || tab === "hub" || tab === "upgrade" || tab === "wallet"))
+              (id === "home" && (tab === "play" ||
+                  tab === "hub" ||
+                  tab === "cases" ||
+                  tab === "upgrade" ||
+                  tab === "wallet"))
                 ? "active"
                 : ""
             }`}
@@ -756,11 +780,13 @@ export function CasinoApp() {
 function HomeScreen({
   onOpenGame,
   onOpenPlayHub,
+  onOpenCases,
   demo,
   inTelegram,
 }: {
   onOpenGame: (id: GameId) => void;
   onOpenPlayHub: () => void;
+  onOpenCases: () => void;
   demo: boolean;
   inTelegram: boolean;
 }) {
@@ -851,9 +877,13 @@ function HomeScreen({
           <div className="mt-2 text-2xl" aria-hidden>
             🎁
           </div>
-          <p className="mt-2 text-sm text-[var(--muted)]">Подарки и кейсы — next</p>
-          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
-            FREE
+          <p className="mt-2 text-sm text-[var(--muted)]">Кейсы с подарками от 1 TON</p>
+          <button
+            type="button"
+            className="btn btn-purple mt-4 w-full py-2 text-sm"
+            onClick={onOpenCases}
+          >
+            Открыть
           </button>
         </div>
       </div>
