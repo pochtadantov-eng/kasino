@@ -3,7 +3,7 @@ import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { parseCurrency } from "@/lib/games";
 import { rateLimit } from "@/lib/rate-limit";
-import { starsPaymentsEnabled, telegramApi } from "@/lib/telegram";
+import { demoBillingAllowed, starsPaymentsEnabled, telegramApi } from "@/lib/telegram";
 import { tonDepositsEnabled } from "@/lib/ton";
 import { randomUUID } from "node:crypto";
 
@@ -70,6 +70,10 @@ export async function POST(request: Request) {
       return Response.json({ invoiceLink: link.result, invoiceId });
     }
 
+    if (!demoBillingAllowed()) {
+      return Response.json({ error: "demo_deposit_disabled" }, { status: 403 });
+    }
+
     const player = await creditBalance(auth.player.id, "stars", amount, "demo_deposit", {
       sample: true,
     });
@@ -84,7 +88,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "use_ton_connect" }, { status: 400 });
   }
 
-  if (liveBilling) {
+  if (liveBilling || !demoBillingAllowed()) {
     return Response.json({ error: "ton_deposit_unavailable" }, { status: 400 });
   }
 
