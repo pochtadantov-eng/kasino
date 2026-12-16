@@ -682,7 +682,25 @@ export function CasinoApp() {
       {tab === "upgrade" ? (
         <UpgradeEpic
           initialGift={upgradeGift}
-          onOpenInventory={() => setTab("inventory")}
+          onOpenInventory={() => {
+            setUpgradeGift(null);
+            setTab("inventory");
+          }}
+          onSellGift={(_gift, priceTon) => {
+            setPlayer((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    wallet: {
+                      ...prev.wallet,
+                      ton: Math.round((prev.wallet.ton + priceTon) * 1e6) / 1e6,
+                    },
+                  }
+                : prev,
+            );
+            setStatus(`Продано за ${priceTon.toFixed(2)} TON`);
+            setUpgradeGift(null);
+          }}
         />
       ) : null}
 

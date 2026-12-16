@@ -105,9 +105,12 @@ function buildTargetPool(): UpgradeTarget[] {
 export function UpgradeEpic({
   initialGift,
   onOpenInventory,
+  onSellGift,
 }: {
   initialGift: ClaimedGift | null;
   onOpenInventory: () => void;
+  /** Sell prize for TON (client wallet bump). */
+  onSellGift?: (gift: ClaimedGift, priceTon: number) => void;
 }) {
   const [source, setSource] = useState<ClaimedGift | null>(initialGift);
   const [target, setTarget] = useState<UpgradeTarget | null>(null);
@@ -121,6 +124,8 @@ export function UpgradeEpic({
   const [needleDeg, setNeedleDeg] = useState(0);
   const [result, setResult] = useState("");
   const [resultKind, setResultKind] = useState<"win" | "lose" | "">("");
+  const [winPrize, setWinPrize] = useState<ClaimedGift | null>(null);
+  const [winPrizeTon, setWinPrizeTon] = useState(0);
   const spinTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -237,6 +242,8 @@ export function UpgradeEpic({
     setSource(prize);
     setTarget(null);
     setPreset(null);
+    setWinPrize(prize);
+    setWinPrizeTon(wonTon);
     return prize;
   }
 
@@ -245,6 +252,40 @@ export function UpgradeEpic({
     setSource(null);
     setTarget(null);
     setPreset(null);
+    setWinPrize(null);
+  }
+
+  function closeWinModal() {
+    setWinPrize(null);
+  }
+
+  function onWinUpgrade() {
+    if (!winPrize) return;
+    setSource(winPrize);
+    setTarget(null);
+    setPreset(null);
+    setResult("");
+    setResultKind("");
+    setNeedleDeg(0);
+    closeWinModal();
+  }
+
+  function onWinSell() {
+    if (!winPrize) return;
+    const price = winPrizeTon || giftTonPrice(winPrize.slug, winPrize.multiplier, floors);
+    removeClaimedGift(winPrize.id);
+    onSellGift?.(winPrize, price);
+    setSource(null);
+    setTarget(null);
+    setPreset(null);
+    setResult(`Продано за ${formatTon(price)} TON`);
+    setResultKind("");
+    closeWinModal();
+  }
+
+  function onWinInventory() {
+    closeWinModal();
+    onOpenInventory();
   }
 
   function rollUpgrade() {
@@ -522,6 +563,46 @@ export function UpgradeEpic({
         </p>
       ) : oddsLine ? (
         <p className="upgrade-epic-hint">{oddsLine}</p>
+      ) : null}
+
+      {winPrize ? (
+        <div className="upgrade-win-backdrop" role="presentation">
+          <div
+            className="upgrade-win-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="upgrade-win-title"
+          >
+            <p className="upgrade-win-eyebrow">Вы выиграли</p>
+            <h3 id="upgrade-win-title" className="upgrade-win-title">
+              {winPrize.name}
+            </h3>
+            <div className="upgrade-win-card">
+              <GiftThumb url={winPrize.imageUrl} className="upgrade-win-img" />
+              <div className="upgrade-win-meta">
+                <span className="upgrade-win-model">{winPrize.model}</span>
+                <span className="upgrade-win-price">
+                  #{winPrize.nftId} · {formatTon(winPrizeTon)} TON
+                </span>
+              </div>
+            </div>
+            <div className="upgrade-win-actions">
+              <button type="button" className="upgrade-win-btn upgrade-win-btn-upgrade" onClick={onWinUpgrade}>
+                Улучшить
+              </button>
+              <button type="button" className="upgrade-win-btn upgrade-win-btn-sell" onClick={onWinSell}>
+                Продать
+              </button>
+              <button
+                type="button"
+                className="upgrade-win-btn upgrade-win-btn-inv"
+                onClick={onWinInventory}
+              >
+                В инвентарь
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {sheet ? (
