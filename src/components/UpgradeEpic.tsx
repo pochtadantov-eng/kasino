@@ -1,5 +1,6 @@
 "use client";
 
+import { GiftLottie } from "@/components/GiftLottie";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ensureStarterGifts,
@@ -344,15 +345,6 @@ export function UpgradeEpic({
         ? "Крутим…"
         : `Улучшить · ${chance}%`;
 
-  const oddsLine =
-    source && target
-      ? `${formatTon(sourceTon)} TON → ${formatTon(targetTon)} TON · ×${odds.mult.toFixed(2)} · шанс ${chance}%`
-      : source && preset
-        ? `Цель ≈ ${formatTon(presetTargetBand(sourceTon, preset).ideal)} TON · шанс ~${presetNominalChance(preset)}%`
-        : chance > 0
-          ? `Стрелка останавливается случайно · зелёная зона ${chance}%`
-          : null;
-
   return (
     <section className="upgrade-epic fade-up">
       <div className="upgrade-gauge" aria-hidden>
@@ -572,8 +564,6 @@ export function UpgradeEpic({
         >
           {result}
         </p>
-      ) : oddsLine ? (
-        <p className="upgrade-epic-hint">{oddsLine}</p>
       ) : null}
 
       {outcome ? (
@@ -599,7 +589,12 @@ export function UpgradeEpic({
               {outcome.gift.name}
             </h3>
             <div className="upgrade-win-card">
-              <GiftThumb url={outcome.gift.imageUrl} className="upgrade-win-img" />
+              <GiftLottie
+                slug={outcome.gift.slug}
+                nftId={outcome.gift.nftId}
+                imageUrl={outcome.gift.imageUrl}
+                className="upgrade-win-img"
+              />
               <div className="upgrade-win-meta">
                 <span className="upgrade-win-model">{outcome.gift.model}</span>
                 <span className="upgrade-win-price">
@@ -608,9 +603,6 @@ export function UpgradeEpic({
                 </span>
               </div>
             </div>
-            {outcome.kind === "lose" ? (
-              <p className="upgrade-lose-chance">Шанс был {outcome.chance}%</p>
-            ) : null}
             <div className="upgrade-win-actions">
               {outcome.kind === "win" ? (
                 <>

@@ -1473,7 +1473,7 @@ body {
 
 .upgrade-gauge-chance {
   position: absolute;
-  bottom: -4px;
+  bottom: -30px;
   left: 50%;
   transform: translateX(-50%);
   background: #22c55e;
@@ -1642,16 +1642,16 @@ body {
 
 .upgrade-win-modal {
   position: relative;
-  width: min(100%, 340px);
+  width: min(100%, 288px);
   border-radius: 22px;
-  padding: 22px 18px 16px;
+  padding: 18px 14px 14px;
   background: linear-gradient(165deg, #1a1a24 0%, #0e0e14 100%);
   border: 1px solid rgba(74, 222, 128, 0.28);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   animation: upgrade-win-pop 0.35s cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 
@@ -1710,7 +1710,7 @@ body {
 
 .upgrade-win-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 850;
   letter-spacing: -0.02em;
   text-align: center;
@@ -1727,14 +1727,19 @@ body {
 }
 
 .upgrade-win-img {
-  width: 100%;
+  width: 132px;
+  height: 132px;
   aspect-ratio: 1;
   object-fit: cover;
   display: block;
+  margin: 12px auto 0;
+  border-radius: 16px;
+  overflow: hidden;
 }
 
 .upgrade-win-meta {
-  padding: 10px 12px 12px;
+  padding: 8px 12px 12px;
+  text-align: center;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1763,8 +1768,8 @@ body {
 .upgrade-win-btn {
   width: 100%;
   border-radius: 14px;
-  padding: 12px 10px;
-  font-size: 14px;
+  padding: 10px 10px;
+  font-size: 13px;
   font-weight: 800;
   border: none;
 }
@@ -2204,7 +2209,7 @@ body {
 
 .case-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   margin-bottom: 4px;
 }
@@ -2246,6 +2251,31 @@ body {
   border-radius: 18px;
   background: #0d0d12;
   border: 1px solid color-mix(in srgb, var(--case-accent, #8b5cf6) 40%, transparent);
+}
+
+.case-roll::before,
+.case-roll::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.case-roll::before {
+  left: 0;
+  background: linear-gradient(90deg, #07070a 8%, rgba(7, 7, 10, 0.85) 45%, rgba(7, 7, 10, 0));
+}
+
+.case-roll::after {
+  right: 0;
+  background: linear-gradient(270deg, #07070a 8%, rgba(7, 7, 10, 0.85) 45%, rgba(7, 7, 10, 0));
+}
+
+.case-roll.is-spinning {
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.8);
 }
 
 .case-marker {
@@ -2328,55 +2358,50 @@ body {
 
 .case-prizes {
   list-style: none;
-  margin: 0;
+  margin: 16px 0 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .case-prize {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 12px;
+  gap: 4px;
+  padding: 10px 6px 8px;
+  border-radius: 14px;
   background: #121218;
   border: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: center;
+}
+
+.case-prize.is-profit {
+  border-color: rgba(76, 217, 100, 0.35);
 }
 
 .case-prize-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: 52px;
+  height: 52px;
 }
 
 .case-prize-icon img {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
   object-fit: cover;
 }
 
-.case-prize-name {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.case-prize-name small {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
+.case-prize-val {
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .case-prize-chance {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
 }
@@ -2403,8 +2428,42 @@ body {
   overflow-y: auto;
 }
 
-.case-modal .upgrade-win-img {
-  max-height: 36vh;
-  object-fit: contain;
+.case-modal .case-result-ton {
+  margin: 12px auto 0;
+  width: 132px;
+  height: 132px;
+  aspect-ratio: auto;
+  border-radius: 16px;
   background: #0d0d12;
+}
+
+/* ---------- Gift Lottie ---------- */
+.gift-lottie {
+  position: relative;
+  overflow: hidden;
+  background: #0c0c10;
+}
+
+.gift-lottie-still,
+.gift-lottie-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gift-lottie-still {
+  object-fit: cover;
+  transition: opacity 0.25s ease;
+}
+
+.gift-lottie-host svg {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.gift-card-media .gift-lottie {
+  position: absolute;
+  inset: 0;
 }

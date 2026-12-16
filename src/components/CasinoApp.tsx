@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { CasesScreen } from "@/components/CasesScreen";
+import { GiftLottie } from "@/components/GiftLottie";
 import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { RocketPlate } from "@/components/RocketPlate";
@@ -75,6 +76,8 @@ export function CasinoApp() {
   const [tab, setTab] = useState<TabId>("home");
   const [game, setGame] = useState<GameId>("slots");
   const [upgradeGift, setUpgradeGift] = useState<ClaimedGift | null>(null);
+  const [caseId, setCaseId] = useState<string | null>(null);
+  const [casesReturnTab, setCasesReturnTab] = useState<TabId>("home");
   const [currency, setCurrency] = useState<Currency>("stars");
   const [stake, setStake] = useState(5);
   const [adminTaps, setAdminTaps] = useState(0);
@@ -229,6 +232,8 @@ export function CasinoApp() {
 
   function openCases() {
     haptic();
+    setCasesReturnTab(tab === "hub" ? "hub" : "home");
+    setCaseId(null);
     setTab("cases");
   }
 
@@ -262,6 +267,15 @@ export function CasinoApp() {
         setTab(returnTab);
         return;
       }
+      if (tab === "cases") {
+        haptic();
+        if (caseId) {
+          setCaseId(null);
+        } else {
+          setTab(casesReturnTab);
+        }
+        return;
+      }
       if (tab !== "home") {
         haptic();
         setTab("home");
@@ -280,7 +294,7 @@ export function CasinoApp() {
       back.offClick(onBack);
       back.hide();
     };
-  }, [tab, returnTab]);
+  }, [tab, returnTab, caseId, casesReturnTab]);
 
   function onTopbarAvatarTap() {
     if (!isAdmin) return;
@@ -658,6 +672,8 @@ export function CasinoApp() {
 
       {tab === "cases" ? (
         <CasesScreen
+          selectedId={caseId}
+          onSelect={setCaseId}
           player={player}
           onPlayerUpdate={(p) => setPlayer(p)}
           onOpenInventory={() => setTab("inventory")}
@@ -899,32 +915,6 @@ function giftSellPrice(gift: ClaimedGift, floors?: Record<string, number>): numb
 
 function sampleInventoryGift(): ClaimedGift {
   return ensureStarterGifts()[0]!;
-}
-
-function GiftArt({
-  url,
-  className,
-  sizes = "(max-width: 480px) 45vw, 180px",
-}: {
-  url: string;
-  className?: string;
-  sizes?: string;
-}) {
-  const large = sharpenGiftUrl(url, "large");
-  const medium = sharpenGiftUrl(url, "medium");
-  const webp = sharpenGiftUrl(url, "webp");
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={large}
-      srcSet={`${medium} 360w, ${large} 720w, ${webp} 1080w`}
-      sizes={sizes}
-      alt=""
-      className={className}
-      loading="lazy"
-      decoding="async"
-    />
-  );
 }
 
 function WalletScreen({
@@ -1173,7 +1163,7 @@ function InventoryScreen({
             return (
               <article key={g.id} className="gift-card">
                 <div className="gift-card-media">
-                  <GiftArt url={g.imageUrl} />
+                  <GiftLottie slug={g.slug} nftId={g.nftId} imageUrl={g.imageUrl} />
                   <span className="gift-card-price">
                     {price.toFixed(2)} <TonIcon size={12} />
                   </span>
