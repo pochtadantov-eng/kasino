@@ -1,11 +1,11 @@
 import { createDemoPlayer, toSessionPlayer } from "@/lib/players";
 import { writeSession } from "@/lib/session";
-import { starsPaymentsEnabled } from "@/lib/telegram";
+import { demoBillingAllowed } from "@/lib/telegram";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  // Live Telegram bot mode: only Mini App auth, no anonymous demo accounts.
-  if (starsPaymentsEnabled()) {
+  // Production / live bot: only Mini App auth, no anonymous demo accounts.
+  if (!demoBillingAllowed()) {
     return Response.json({ error: "demo_disabled" }, { status: 403 });
   }
 
