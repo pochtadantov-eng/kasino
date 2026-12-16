@@ -18,6 +18,11 @@ export function starsPaymentsEnabled(): boolean {
   return botToken() !== "";
 }
 
+/** Free demo accounts / balance credits — local development only. */
+export function demoBillingAllowed(): boolean {
+  return !starsPaymentsEnabled() && process.env.NODE_ENV !== "production";
+}
+
 /** Validate Telegram Mini App initData (Bot API). */
 export function validateInitData(initData: string): {
   ok: true;

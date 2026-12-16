@@ -4,7 +4,7 @@ import { buildCaseTable, getCase, rollPrize } from "@/lib/cases";
 import { fetchGiftFloors } from "@/lib/giftFloors";
 import { settleCaseOpen, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
-import { GIFT_COLLECTIONS, giftImageUrl } from "@/lib/telegramGifts";
+import { GIFT_COLLECTIONS, pickExistingGiftNft } from "@/lib/telegramGifts";
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
@@ -38,13 +38,13 @@ export async function POST(request: Request) {
     const collection = GIFT_COLLECTIONS.find((c) => c.slug === prize.slug);
     if (collection) {
       const model = collection.models[randomInt(0, collection.models.length)]!;
-      const nftId = randomInt(1, collection.maxId + 1);
+      const art = await pickExistingGiftNft(collection.slug, collection.maxId);
       gift = {
         slug: collection.slug,
         name: collection.name,
         model,
-        nftId,
-        imageUrl: giftImageUrl(collection.slug, nftId, "large"),
+        nftId: art.nftId,
+        imageUrl: art.imageUrl,
         value: prize.value,
       };
     }

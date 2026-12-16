@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GiftLottie } from "@/components/GiftLottie";
+import { GiftLottie, GiftStill } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
 import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
 import type { CaseDef, CasePrize } from "@/lib/cases";
@@ -70,7 +70,7 @@ function tileForPrize(p: CasePrize, price: number, key: string): Tile {
   let imageUrl: string | undefined;
   if (p.kind === "gift" && p.slug) {
     const c = GIFT_COLLECTIONS.find((x) => x.slug === p.slug);
-    const maxId = Math.min(c?.maxId ?? 400, 400);
+    const maxId = Math.min(c?.maxId ?? 200, 200);
     imageUrl = giftImageUrl(
       p.slug,
       1 + Math.floor(Math.random() * maxId),

@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { sharpenGiftUrl } from "@/lib/telegramGifts";
+import {
+  giftImageFallbacks,
+  sharpenGiftUrl,
+} from "@/lib/telegramGifts";
 
 type LottieModule = typeof import("lottie-web/build/player/lottie_light");
 
@@ -36,7 +39,7 @@ function loadAnimationJson(
 
 /**
  * Gift picture with the real Fragment Lottie animation on top.
- * Falls back to the static image when the animation is missing.
+ * Falls back through static CDN urls when an NFT id has no art.
  */
 export function GiftLottie({
   slug,
@@ -54,6 +57,14 @@ export function GiftLottie({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [ready, setReady] = useState(false);
+  const [srcIndex, setSrcIndex] = useState(0);
+  const fallbacks = giftImageFallbacks(slug, nftId, imageUrl);
+  const still = fallbacks[Math.min(srcIndex, fallbacks.length - 1)]!;
+
+  useEffect(() => {
+    setSrcIndex(0);
+    setReady(false);
+  }, [slug, nftId, imageUrl]);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -85,7 +96,7 @@ export function GiftLottie({
       ]);
       if (cancelled || !data) return;
       try {
-        anim = lottie.loadAnimation({
+        const instance = lottie.loadAnimation({
           container: el,
           renderer: "svg",
           loop,
@@ -93,9 +104,17 @@ export function GiftLottie({
           animationData: JSON.parse(JSON.stringify(data)),
           rendererSettings: { preserveAspectRatio: "xMidYMid slice" },
         });
-        setReady(true);
+        anim = instance;
+        const markReady = () => {
+          if (!cancelled) setReady(true);
+        };
+        instance.addEventListener("DOMLoaded", markReady);
+        // Some builds never fire DOMLoaded — reveal after a short beat if SVG landed.
+        window.setTimeout(() => {
+          if (!cancelled && el.querySelector("svg")) markReady();
+        }, 400);
       } catch {
-        setReady(false);
+        if (!cancelled) setReady(false);
       }
     })();
 
@@ -107,8 +126,6 @@ export function GiftLottie({
     };
   }, [visible, slug, nftId, loop]);
 
-  const still = sharpenGiftUrl(imageUrl, "large");
-
   return (
     <div className={`gift-lottie ${className ?? ""}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -119,8 +136,50 @@ export function GiftLottie({
         style={{ opacity: ready ? 0 : 1 }}
         loading="lazy"
         decoding="async"
+        onError={() => {
+          setSrcIndex((i) => (i + 1 < fallbacks.length ? i + 1 : i));
+        }}
       />
       <div ref={hostRef} className="gift-lottie-host" />
     </div>
+  );
+}
+
+/** Static gift image with the same fallback chain (lists, strips). */
+export function GiftStill({
+  slug,
+  nftId,
+  imageUrl,
+  className,
+  width,
+  height,
+}: {
+  slug: string;
+  nftId?: number;
+  imageUrl?: string;
+  className?: string;
+  width?: number;
+  height?: number;
+}) {
+  const id = nftId && nftId > 0 ? nftId : 1;
+  const fallbacks = giftImageFallbacks(
+    slug,
+    id,
+    imageUrl || sharpenGiftUrl(`https://nft.fragment.com/gift/${slug}-${id}.large.jpg`, "large"),
+  );
+  const [srcIndex, setSrcIndex] = useState(0);
+  useEffect(() => setSrcIndex(0), [slug, id, imageUrl]);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={fallbacks[Math.min(srcIndex, fallbacks.length - 1)]}
+      alt=""
+      className={className}
+      width={width}
+      height={height}
+      loading="lazy"
+      decoding="async"
+      onError={() => setSrcIndex((i) => (i + 1 < fallbacks.length ? i + 1 : i))}
+    />
   );
 }
