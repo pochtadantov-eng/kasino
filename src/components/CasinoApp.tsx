@@ -757,13 +757,13 @@ export function CasinoApp() {
       <nav className="bottom-nav" aria-label="Навигация">
         {(
           [
-            ["inventory", "📦", "Инвентарь"],
-            ["invite", "👥", "Пригласить"],
-            ["home", "🏠", "Главная"],
-            ["rating", "🏆", "Рейтинг"],
-            ["rewards", "🪙", "Награды"],
+            ["inventory", "inventory", "Инвентарь"],
+            ["invite", "invite", "Пригласить"],
+            ["home", "home", "Главная"],
+            ["rating", "rating", "Рейтинг"],
+            ["rewards", "rewards", "Награды"],
           ] as const
-        ).map(([id, ico, label]) => (
+        ).map(([id, icon, label]) => (
           <button
             key={id}
             type="button"
@@ -783,13 +783,67 @@ export function CasinoApp() {
             }}
           >
             <span className="nav-ico" aria-hidden>
-              {ico}
+              <NavIcon name={icon} />
             </span>
             {label}
           </button>
         ))}
       </nav>
     </main>
+  );
+}
+
+function NavIcon({ name }: { name: "inventory" | "invite" | "home" | "rating" | "rewards" }) {
+  const common = {
+    width: 22,
+    height: 22,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+
+  if (name === "inventory") {
+    return (
+      <svg {...common}>
+        <path d="M7 9.5h10v9.2a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9.5Z" />
+        <path d="M9 9.5V7.8A3 3 0 0 1 12 4.8a3 3 0 0 1 3 3v1.7" />
+        <path d="M10.2 13.2h3.6" />
+      </svg>
+    );
+  }
+  if (name === "invite") {
+    return (
+      <svg {...common}>
+        <circle cx="9" cy="8" r="3.2" />
+        <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+        <circle cx="17" cy="9" r="2.4" />
+        <path d="M14.8 19c.4-2.2 1.8-3.5 3.7-3.5 1 0 1.9.4 2.5 1.1" />
+      </svg>
+    );
+  }
+  if (name === "home") {
+    return (
+      <svg {...common}>
+        <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5.2v-5.2h-3.6V21H5a1 1 0 0 1-1-1v-9.5Z" />
+      </svg>
+    );
+  }
+  if (name === "rating") {
+    return (
+      <svg {...common}>
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+        <path d="M7 6H5.2A2.2 2.2 0 0 0 3 8.2c0 2.2 1.6 3.8 4 3.8M17 6h1.8A2.2 2.2 0 0 1 21 8.2c0 2.2-1.6 3.8-4 3.8" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="4" y="9" width="16" height="11" rx="2" />
+      <path d="M4 13h16M12 9v11M9.2 9C9.2 6.8 10.4 5.5 12 5.5S14.8 6.8 14.8 9" />
+    </svg>
   );
 }
 

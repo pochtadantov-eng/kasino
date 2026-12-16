@@ -1971,8 +1971,20 @@ body {
 }
 
 .nav-ico {
-  font-size: 18px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   line-height: 1;
+  color: inherit;
+}
+
+.nav-ico svg {
+  display: block;
+}
+
+.nav-item.active .nav-ico {
+  color: #c4b5fd;
 }
 
 .seg {
