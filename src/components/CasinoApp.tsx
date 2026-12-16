@@ -7,6 +7,7 @@ import { CasesScreen } from "@/components/CasesScreen";
 import { GiftLottie } from "@/components/GiftLottie";
 import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
+import { ensureLiveFeedRunning } from "@/lib/liveFeedStore";
 import { RocketPlate } from "@/components/RocketPlate";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
@@ -180,6 +181,7 @@ export function CasinoApp() {
   useEffect(() => {
     if (!player) return;
     ensureStarterGifts();
+    ensureLiveFeedRunning();
   }, [player?.id]);
 
   useEffect(() => {

@@ -1,17 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  createReadyLiveWin,
-  seedLiveWins,
-  sharpenGiftUrl,
-  type LiveWin,
-} from "@/lib/telegramGifts";
+  ensureLiveFeedRunning,
+  getLiveFeedSnapshot,
+  subscribeLiveFeed,
+} from "@/lib/liveFeedStore";
+import { sharpenGiftUrl, type LiveWin } from "@/lib/telegramGifts";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
-
-const MAX_ITEMS = 16;
-/** Tile width + gap — must match CSS (.live-win width 72 + gap 8) */
-const STEP_PX = 80;
 
 export function LiveWinsRail({
   inTelegram,
@@ -20,51 +16,14 @@ export function LiveWinsRail({
   inTelegram: boolean;
   demo: boolean;
 }) {
-  const [wins, setWins] = useState<LiveWin[]>(() => seedLiveWins(8));
-  const [shift, setShift] = useState(0);
-  const [animate, setAnimate] = useState(false);
-  const busyRef = useRef(false);
+  const snap = useSyncExternalStore(
+    subscribeLiveFeed,
+    getLiveFeedSnapshot,
+    getLiveFeedSnapshot,
+  );
 
   useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-
-    async function pushOne() {
-      if (!alive) return;
-      if (busyRef.current) {
-        timer = setTimeout(() => void pushOne(), 100);
-        return;
-      }
-
-      const win = await createReadyLiveWin();
-      if (!alive) return;
-
-      busyRef.current = true;
-      setAnimate(false);
-      setShift(-STEP_PX);
-      setWins((prev) => [win, ...prev].slice(0, MAX_ITEMS));
-
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (!alive) return;
-          setAnimate(true);
-          setShift(0);
-        });
-      });
-
-      window.setTimeout(() => {
-        busyRef.current = false;
-      }, 220);
-
-      const delay = 400 + Math.random() * 300;
-      timer = setTimeout(() => void pushOne(), delay);
-    }
-
-    timer = setTimeout(() => void pushOne(), 300);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
+    ensureLiveFeedRunning();
   }, []);
 
   return (
@@ -80,10 +39,10 @@ export function LiveWinsRail({
 
       <div className="live-rail" aria-label="Демо-лента подарков" aria-live="polite">
         <div
-          className={`live-rail-track ${animate ? "is-animating" : ""}`}
-          style={{ transform: `translate3d(${shift}px,0,0)` }}
+          className={`live-rail-track ${snap.animate ? "is-animating" : ""}`}
+          style={{ transform: `translate3d(${snap.shift}px,0,0)` }}
         >
-          {wins.map((win) => (
+          {snap.wins.map((win) => (
             <LiveWinTile key={win.id} win={win} />
           ))}
         </div>
