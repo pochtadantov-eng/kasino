@@ -26,7 +26,7 @@ function pickGift(tier: GiftTier): OfferGift {
     Math.floor(Math.random() * (pool.length ? pool.length : GIFT_COLLECTIONS.length))
   ] as GiftCollection;
   const model = collection.models[Math.floor(Math.random() * collection.models.length)]!;
-  const nftId = 1 + Math.floor(Math.random() * collection.maxId);
+  const nftId = 1 + Math.floor(Math.random() * Math.min(collection.maxId, 400));
   return {
     slug: collection.slug,
     name: collection.name,

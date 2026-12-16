@@ -1,6 +1,6 @@
 "use client";
 
-import { GiftLottie } from "@/components/GiftLottie";
+import { GiftLottie, GiftStill } from "@/components/GiftLottie";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ensureStarterGifts,
@@ -11,7 +11,8 @@ import {
 import {
   GIFT_COLLECTIONS,
   giftImageUrl,
-  sharpenGiftUrl,
+  pickExistingGiftNft,
+  randomGiftNftId,
   type GiftCollection,
   type GiftTier,
 } from "@/lib/telegramGifts";
@@ -49,15 +50,29 @@ export type UpgradeTarget = {
   tier: GiftTier;
 };
 
-function pickTarget(collection: GiftCollection): UpgradeTarget {
+function pickTargetSync(collection: GiftCollection): UpgradeTarget {
   const model = collection.models[Math.floor(Math.random() * collection.models.length)]!;
-  const nftId = 1 + Math.floor(Math.random() * Math.max(1, collection.maxId));
+  const nftId = randomGiftNftId(collection.maxId);
   return {
     slug: collection.slug,
     name: collection.name,
     model,
     nftId,
     imageUrl: giftImageUrl(collection.slug, nftId, "large"),
+    multiplier: TIER_FALLBACK_MULT[collection.tier],
+    tier: collection.tier,
+  };
+}
+
+async function pickTarget(collection: GiftCollection): Promise<UpgradeTarget> {
+  const model = collection.models[Math.floor(Math.random() * collection.models.length)]!;
+  const art = await pickExistingGiftNft(collection.slug, collection.maxId);
+  return {
+    slug: collection.slug,
+    name: collection.name,
+    model,
+    nftId: art.nftId,
+    imageUrl: art.imageUrl,
     multiplier: TIER_FALLBACK_MULT[collection.tier],
     tier: collection.tier,
   };
@@ -82,25 +97,22 @@ function inGreenZone(landDeg: number, chance: number) {
 }
 
 function GiftThumb({ url, className }: { url: string; className?: string }) {
-  const large = sharpenGiftUrl(url, "large");
-  const medium = sharpenGiftUrl(url, "medium");
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={large}
-      srcSet={`${medium} 1x, ${large} 2x`}
-      alt=""
-      className={className}
-      loading="lazy"
-      decoding="async"
-    />
-  );
+  const match = url.match(/gift\/([^/]+)-(\d+)\./i);
+  const slug = match?.[1] ?? "homemadecake";
+  const nftId = match ? Number(match[2]) : 1;
+  return <GiftStill slug={slug} nftId={nftId} imageUrl={url} className={className} />;
 }
 
-function buildTargetPool(): UpgradeTarget[] {
+function buildTargetPoolSync(): UpgradeTarget[] {
   const midRare = GIFT_COLLECTIONS.filter((c) => c.tier === "mid" || c.tier === "rare");
   const commons = GIFT_COLLECTIONS.filter((c) => c.tier === "common");
-  return [...midRare, ...commons].map(pickTarget);
+  return [...midRare, ...commons].map(pickTargetSync);
+}
+
+async function buildTargetPool(): Promise<UpgradeTarget[]> {
+  const midRare = GIFT_COLLECTIONS.filter((c) => c.tier === "mid" || c.tier === "rare");
+  const commons = GIFT_COLLECTIONS.filter((c) => c.tier === "common").slice(0, 24);
+  return Promise.all([...midRare, ...commons].map((c) => pickTarget(c)));
 }
 
 export function UpgradeEpic({
@@ -165,7 +177,15 @@ export function UpgradeEpic({
 
   useEffect(() => {
     if (sheet === "source") setInventory(ensureStarterGifts());
-    if (sheet === "target") setTargetPool(buildTargetPool());
+    if (sheet !== "target") return;
+    let cancelled = false;
+    setTargetPool(buildTargetPoolSync());
+    void buildTargetPool().then((pool) => {
+      if (!cancelled) setTargetPool(pool);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [sheet]);
 
   const sourceTon = source ? giftTonPrice(source.slug, source.multiplier, floors) : 0;

@@ -174,6 +174,52 @@ export function giftThumbUrl(slug: string) {
   return `https://fragment.com/file/gifts/${slug}/thumb.webp`;
 }
 
+/** Prefer lower ids — Fragment collections are sparse at high numbers. */
+export function randomGiftNftId(maxId: number): number {
+  const cap = Math.max(1, Math.min(maxId, 400));
+  return 1 + Math.floor(Math.random() * cap);
+}
+
+/**
+ * Probe Fragment until we find an NFT id that actually has art.
+ * Missing ids return HTML 404 and show as a blue “?” in Telegram.
+ */
+export async function pickExistingGiftNft(
+  slug: string,
+  maxId: number,
+  attempts = 10,
+): Promise<{ nftId: number; imageUrl: string }> {
+  const cap = Math.max(1, Math.min(maxId, 800));
+  for (let i = 0; i < attempts; i += 1) {
+    const nftId = 1 + Math.floor(Math.random() * cap);
+    const imageUrl = giftImageUrl(slug, nftId, "large");
+    try {
+      const res = await fetch(imageUrl, { method: "HEAD", cache: "no-store" });
+      const type = res.headers.get("content-type") || "";
+      if (res.ok && type.includes("image")) {
+        return { nftId, imageUrl };
+      }
+    } catch {
+      /* try another id */
+    }
+  }
+  return { nftId: 1, imageUrl: giftImageUrl(slug, 1, "large") };
+}
+
+/** Fallback chain when a gift image 404s in the client. */
+export function giftImageFallbacks(
+  slug: string,
+  nftId: number,
+  imageUrl: string,
+): string[] {
+  const large = sharpenGiftUrl(imageUrl, "large");
+  const medium = giftImageUrl(slug, nftId, "medium");
+  const webp = giftImageUrl(slug, nftId, "webp");
+  const safe = giftImageUrl(slug, 1, "large");
+  const thumb = giftThumbUrl(slug);
+  return [...new Set([large, medium, webp, safe, thumb])];
+}
+
 export function preloadImage(url: string, timeoutMs = 1800): Promise<string> {
   return new Promise((resolve, reject) => {
     if (typeof Image === "undefined") {
@@ -207,7 +253,8 @@ function createEnhancedGiftWin(player?: string): LiveWin {
   // Only colorful patterned Fragment backdrops — no plain/black “ordinary” tiles
   const backdrops = GIFT_BACKDROPS.filter((b) => b.tone === "color");
   const backdrop = pick(backdrops.length ? backdrops : GIFT_BACKDROPS);
-  const nftId = randInt(1, collection.maxId);
+  // Cap id range — high numbers are often unminted and 404 on Fragment.
+  const nftId = randInt(1, Math.min(collection.maxId, 400));
   return {
     id: `w-${winSeq}-${Date.now()}`,
     kind: "gift",
