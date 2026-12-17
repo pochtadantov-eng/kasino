@@ -748,19 +748,14 @@ export function CasinoApp() {
             setUpgradeGift(null);
             setTab("inventory");
           }}
-          onSellGift={(_gift, priceTon) => {
-            setPlayer((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    wallet: {
-                      ...prev.wallet,
-                      ton: Math.round((prev.wallet.ton + priceTon) * 1e6) / 1e6,
-                    },
-                  }
-                : prev,
-            );
-            setStatus(`Продано за ${priceTon.toFixed(2)} TON`);
+          onSellGift={async (gift) => {
+            const res = await sellGiftOnServer(gift);
+            if (!res.ok) {
+              setStatus(res.error);
+              throw new Error(res.error);
+            }
+            setPlayer(res.player);
+            setStatus(`Продано за ${res.amount.toFixed(2)} TON`);
             setUpgradeGift(null);
           }}
         />
@@ -993,6 +988,52 @@ function giftSellPrice(gift: ClaimedGift, floors?: Record<string, number>): numb
   return Math.round(gift.multiplier * 10 * 100) / 100;
 }
 
+async function sellGiftOnServer(
+  gift: ClaimedGift,
+): Promise<
+  | { ok: true; player: SessionPlayer; amount: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const res = await fetch("/api/gifts/sell", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        giftId: gift.id,
+        slug: gift.slug,
+        multiplier: gift.multiplier,
+      }),
+    });
+    const data = (await res.json()) as {
+      player?: SessionPlayer;
+      amount?: number;
+      error?: string;
+    };
+    if (res.status === 409 && data.player) {
+      // Already credited once — treat as success so UI can burn the local gift.
+      return {
+        ok: true,
+        player: data.player,
+        amount: typeof data.amount === "number" ? data.amount : giftSellPrice(gift),
+      };
+    }
+    if (!res.ok || !data.player || !(typeof data.amount === "number" && data.amount > 0)) {
+      return {
+        ok: false,
+        error:
+          data.error === "rate_limited"
+            ? "Слишком часто, подождите"
+            : data.error === "already_sold"
+              ? "Уже продано"
+              : data.error || "Не удалось продать",
+      };
+    }
+    return { ok: true, player: data.player, amount: data.amount };
+  } catch {
+    return { ok: false, error: "Сеть недоступна" };
+  }
+}
+
 function sampleInventoryGift(): ClaimedGift {
   return ensureStarterGifts()[0]!;
 }
@@ -1130,6 +1171,7 @@ function InventoryScreen({
   const [floors, setFloors] = useState<Record<string, number>>({});
   const [floorSource, setFloorSource] = useState<string>("");
   const [flash, setFlash] = useState("");
+  const [sellBusy, setSellBusy] = useState(false);
   const [sheet, setSheet] = useState<null | { kind: "sell" | "withdraw"; gift?: ClaimedGift }>(null);
 
   useEffect(() => {
@@ -1182,19 +1224,23 @@ function InventoryScreen({
     return giftSellPrice(gift, floors);
   }
 
-  function confirmSell(gift: ClaimedGift) {
-    const price = priceOf(gift);
-    const next = removeClaimedGift(gift.id);
-    setItems(next);
-    setSheet(null);
-    flashMsg(`Продано за ${price.toFixed(2)} TON`);
-    onPlayerUpdate({
-      ...player,
-      wallet: {
-        ...player.wallet,
-        ton: Math.round((player.wallet.ton + price) * 1e6) / 1e6,
-      },
-    });
+  async function confirmSell(gift: ClaimedGift) {
+    if (sellBusy) return;
+    setSellBusy(true);
+    try {
+      const res = await sellGiftOnServer(gift);
+      if (!res.ok) {
+        flashMsg(res.error);
+        return;
+      }
+      const next = removeClaimedGift(gift.id);
+      setItems(next);
+      setSheet(null);
+      onPlayerUpdate(res.player);
+      flashMsg(`Продано за ${res.amount.toFixed(2)} TON`);
+    } finally {
+      setSellBusy(false);
+    }
   }
 
   return (
@@ -1314,11 +1360,17 @@ function InventoryScreen({
             <button
               type="button"
               className="btn gift-btn gift-btn-sell w-full"
-              onClick={() => confirmSell(sheet.gift!)}
+              disabled={sellBusy}
+              onClick={() => void confirmSell(sheet.gift!)}
             >
-              Подтвердить продажу
+              {sellBusy ? "Продаём…" : "Подтвердить продажу"}
             </button>
-            <button type="button" className="btn btn-soft mt-2 w-full py-2.5" onClick={() => setSheet(null)}>
+            <button
+              type="button"
+              className="btn btn-soft mt-2 w-full py-2.5"
+              disabled={sellBusy}
+              onClick={() => setSheet(null)}
+            >
               Отмена
             </button>
           </div>
