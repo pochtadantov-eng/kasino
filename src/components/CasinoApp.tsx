@@ -12,8 +12,8 @@ import { RocketPlate } from "@/components/RocketPlate";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 import {
-  ensureStarterGifts,
   loadClaimedGifts,
+  syncClaimedGiftsFromServer,
   removeClaimedGift,
   saveClaimedGift,
   type ClaimedGift,
@@ -180,7 +180,7 @@ export function CasinoApp() {
 
   useEffect(() => {
     if (!player) return;
-    ensureStarterGifts();
+    void syncClaimedGiftsFromServer();
     ensureLiveFeedRunning();
   }, [player?.id]);
 
@@ -743,7 +743,6 @@ export function CasinoApp() {
       {tab === "upgrade" ? (
         <UpgradeEpic
           initialGift={upgradeGift}
-          forceWin={isAdmin && adminLuck.upgradeForceWin}
           onOpenInventory={() => {
             setUpgradeGift(null);
             setTab("inventory");
@@ -998,44 +997,30 @@ async function sellGiftOnServer(
     const res = await fetch("/api/gifts/sell", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        giftId: gift.id,
-        slug: gift.slug,
-        multiplier: gift.multiplier,
-      }),
+      body: JSON.stringify({ giftId: gift.id }),
     });
     const data = (await res.json()) as {
       player?: SessionPlayer;
       amount?: number;
       error?: string;
     };
-    if (res.status === 409 && data.player) {
-      // Already credited once — treat as success so UI can burn the local gift.
-      return {
-        ok: true,
-        player: data.player,
-        amount: typeof data.amount === "number" ? data.amount : giftSellPrice(gift),
-      };
-    }
     if (!res.ok || !data.player || !(typeof data.amount === "number" && data.amount > 0)) {
       return {
         ok: false,
         error:
           data.error === "rate_limited"
             ? "Слишком часто, подождите"
-            : data.error === "already_sold"
-              ? "Уже продано"
-              : data.error || "Не удалось продать",
+            : data.error === "not_sellable"
+              ? "Этот подарок нельзя продать"
+              : data.error === "gift_not_found"
+                ? "Подарок не найден"
+                : data.error || "Не удалось продать",
       };
     }
     return { ok: true, player: data.player, amount: data.amount };
   } catch {
     return { ok: false, error: "Сеть недоступна" };
   }
-}
-
-function sampleInventoryGift(): ClaimedGift {
-  return ensureStarterGifts()[0]!;
 }
 
 function WalletScreen({
@@ -1178,8 +1163,10 @@ function InventoryScreen({
     function withSharpArt(list: ClaimedGift[]) {
       return list.map((g) => ({ ...g, imageUrl: sharpenGiftUrl(g.imageUrl, "large") }));
     }
-    const list = withSharpArt(ensureStarterGifts());
-    setItems(list);
+    setItems(withSharpArt(loadClaimedGifts()));
+    void syncClaimedGiftsFromServer().then((fresh) => {
+      if (fresh) setItems(withSharpArt(fresh));
+    });
     const onStorage = () => setItems(withSharpArt(loadClaimedGifts()));
     window.addEventListener("storage", onStorage);
     const timer = window.setInterval(() => setItems(withSharpArt(loadClaimedGifts())), 1200);

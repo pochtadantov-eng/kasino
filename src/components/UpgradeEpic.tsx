@@ -3,8 +3,8 @@
 import { GiftLottie, GiftStill } from "@/components/GiftLottie";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ensureStarterGifts,
   loadClaimedGifts,
+  syncClaimedGiftsFromServer,
   removeClaimedGift,
   saveClaimedGift,
   type ClaimedGift,
@@ -25,6 +25,8 @@ import {
   presetTargetBand,
   resolveUpgradeChance,
   targetFitsPreset,
+  upgradeTargetAllowed,
+  greenSector,
   type UpgradePresetDef,
 } from "@/lib/upgradeOdds";
 
@@ -79,24 +81,6 @@ async function pickTarget(collection: GiftCollection): Promise<UpgradeTarget> {
   };
 }
 
-/** Green win sector centered at bottom (180°), span = chance% of the circle. */
-function greenSector(chance: number) {
-  const span = (Math.max(0, Math.min(100, chance)) / 100) * 360;
-  const start = 180 - span / 2;
-  const end = 180 + span / 2;
-  return { span, start, end };
-}
-
-function normDeg(deg: number) {
-  return ((deg % 360) + 360) % 360;
-}
-
-function inGreenZone(landDeg: number, chance: number) {
-  const { start, end } = greenSector(chance);
-  const d = normDeg(landDeg);
-  return d >= start && d <= end;
-}
-
 function GiftThumb({ url, className }: { url: string; className?: string }) {
   const match = url.match(/gift\/([^/]+)-(\d+)\./i);
   const slug = match?.[1] ?? "homemadecake";
@@ -120,14 +104,11 @@ export function UpgradeEpic({
   initialGift,
   onOpenInventory,
   onSellGift,
-  forceWin = false,
 }: {
   initialGift: ClaimedGift | null;
   onOpenInventory: () => void;
   /** Credit TON on the server and update the session wallet. */
   onSellGift?: (gift: ClaimedGift, priceTon: number) => void | Promise<void>;
-  /** Admin luck: always land in the green sector. */
-  forceWin?: boolean;
 }) {
   const [source, setSource] = useState<ClaimedGift | null>(initialGift);
   const [target, setTarget] = useState<UpgradeTarget | null>(null);
@@ -180,7 +161,12 @@ export function UpgradeEpic({
   }, []);
 
   useEffect(() => {
-    if (sheet === "source") setInventory(ensureStarterGifts());
+    if (sheet === "source") {
+      setInventory(loadClaimedGifts());
+      void syncClaimedGiftsFromServer().then((fresh) => {
+        if (fresh) setInventory(fresh);
+      });
+    }
     if (sheet !== "target") return;
     let cancelled = false;
     setTargetPool(buildTargetPoolSync());
@@ -207,7 +193,7 @@ export function UpgradeEpic({
     if (!sourceTon) return targetPool;
     let list = targetPool.filter((t) => {
       const ton = giftTonPrice(t.slug, t.multiplier, floors);
-      return ton > sourceTon * 1.02;
+      return upgradeTargetAllowed(sourceTon, ton);
     });
     if (preset) {
       const fitted = list.filter((t) =>
@@ -254,19 +240,8 @@ export function UpgradeEpic({
     setNeedleDeg(start);
   }
 
-  function applyWin(src: ClaimedGift, tgt: UpgradeTarget, wonTon: number, mult: number) {
+  function applyWin(src: ClaimedGift, prize: ClaimedGift) {
     removeClaimedGift(src.id);
-    const prize: ClaimedGift = {
-      id: `up_${tgt.slug}_${tgt.nftId}_${Date.now()}`,
-      slug: tgt.slug,
-      name: tgt.name,
-      model: tgt.model,
-      nftId: tgt.nftId,
-      imageUrl: tgt.imageUrl,
-      // Keep inventory price ≈ wonTon via multiplier fallback (×10)
-      multiplier: Number((wonTon / 10).toFixed(2)) || Number(mult.toFixed(2)),
-      claimedAt: Date.now(),
-    };
     saveClaimedGift(prize);
     setSource(prize);
     setTarget(null);
@@ -331,11 +306,11 @@ export function UpgradeEpic({
     setResult("");
     setResultKind("");
     setNeedleDeg(0);
-    setInventory(ensureStarterGifts());
+    setInventory(loadClaimedGifts());
     setSheet("source");
   }
 
-  function rollUpgrade() {
+  async function rollUpgrade() {
     if (!ready || !source || !target || busy) return;
 
     const live = resolveUpgradeChance({ sourceTon, targetTon, preset });
@@ -347,12 +322,60 @@ export function UpgradeEpic({
     setResultKind("");
     setOutcome(null);
 
-    // Luck keeps the real green arc; the needle just always lands inside it.
-    const { start, end } = greenSector(live.chance);
-    const land = forceWin
-      ? start + (end - start) * (0.12 + Math.random() * 0.76)
-      : Math.random() * 360;
-    const win = forceWin || inGreenZone(land, live.chance);
+    type UpgradeReply = {
+      win?: boolean;
+      land?: number;
+      chance?: number;
+      sourceTon?: number;
+      targetTon?: number;
+      prize?: ClaimedGift | null;
+      error?: string;
+    };
+    let data: UpgradeReply | null = null;
+    try {
+      const res = await fetch("/api/gifts/upgrade", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sourceId: source.id,
+          targetSlug: target.slug,
+          targetModel: target.model,
+          targetNftId: target.nftId,
+        }),
+      });
+      const json = (await res.json()) as UpgradeReply;
+      if (res.ok && typeof json.land === "number") data = json;
+      else data = { error: json.error || "upgrade_failed" };
+    } catch {
+      data = { error: "network" };
+    }
+
+    if (typeof data.land !== "number") {
+      setSpinning(false);
+      setBusy(false);
+      setResult(
+        data.error === "gift_not_found"
+          ? "Подарок не найден"
+          : data.error === "bad_target"
+            ? "Эта цель недоступна"
+            : data.error === "rate_limited"
+              ? "Слишком часто, подождите"
+              : "Не удалось улучшить",
+      );
+      setResultKind("lose");
+      void syncClaimedGiftsFromServer().then((fresh) => {
+        if (fresh) setInventory(fresh);
+      });
+      return;
+    }
+
+    const land = data.land;
+    const win = Boolean(data.win);
+    const realChance = typeof data.chance === "number" ? data.chance : live.chance;
+    const wonTon = typeof data.targetTon === "number" ? data.targetTon : targetTon;
+    const lostTon = typeof data.sourceTon === "number" ? data.sourceTon : sourceTon;
+    const prizeGift = data.prize ?? null;
+
     const turns = 5 + Math.floor(Math.random() * 4);
     const from = needleDeg;
     const base = Math.ceil(from / 360) * 360;
@@ -361,12 +384,21 @@ export function UpgradeEpic({
     if (spinTimer.current != null) window.clearTimeout(spinTimer.current);
     spinTimer.current = window.setTimeout(() => {
       setSpinning(false);
-      if (win) {
-        const prize = applyWin(source, target, targetTon, live.mult);
-        setOutcome({ kind: "win", gift: prize, ton: targetTon, chance: live.chance });
+      if (win && prizeGift) {
+        const prize = applyWin(source, {
+          id: prizeGift.id,
+          slug: prizeGift.slug,
+          name: prizeGift.name,
+          model: prizeGift.model,
+          nftId: prizeGift.nftId,
+          imageUrl: prizeGift.imageUrl,
+          multiplier: prizeGift.multiplier,
+          claimedAt: prizeGift.claimedAt,
+        });
+        setOutcome({ kind: "win", gift: prize, ton: wonTon, chance: realChance });
         setResultKind("win");
       } else {
-        applyLose(source, live.chance, sourceTon);
+        applyLose(source, realChance, lostTon);
         setResultKind("lose");
       }
       setBusy(false);
@@ -587,7 +619,7 @@ export function UpgradeEpic({
         type="button"
         className={`upgrade-epic-cta${ready ? " is-ready" : ""}`}
         disabled={!ready || busy}
-        onClick={rollUpgrade}
+        onClick={() => void rollUpgrade()}
       >
         {ctaLabel}
       </button>

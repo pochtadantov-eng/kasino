@@ -4,6 +4,7 @@ import { getAdminLuck, pickForcedCasePrize } from "@/lib/adminLuck";
 import { requirePlayer } from "@/lib/auth";
 import { buildCaseTable, getCase, rollPrize } from "@/lib/cases";
 import { fetchGiftFloors } from "@/lib/giftFloors";
+import { grantGift } from "@/lib/giftInventory";
 import { settleCaseOpen, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
 import { GIFT_COLLECTIONS, pickExistingGiftNft } from "@/lib/telegramGifts";
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
   }
 
   let gift: {
+    id?: string;
     slug: string;
     name: string;
     model: string;
@@ -72,6 +74,18 @@ export async function POST(request: Request) {
         gift: gift ? { slug: gift.slug, model: gift.model, nftId: gift.nftId } : null,
       },
     });
+    if (gift) {
+      const owned = await grantGift(auth.player.id, {
+        slug: gift.slug,
+        name: gift.name,
+        model: gift.model,
+        nftId: gift.nftId,
+        multiplier: Math.max(0.01, Math.round((gift.value / 10) * 10000) / 10000),
+        source: "case",
+        sellable: true,
+      });
+      gift.id = owned.id;
+    }
     return Response.json({
       caseId: def.id,
       price: def.price,

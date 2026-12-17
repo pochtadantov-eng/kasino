@@ -27,6 +27,7 @@ type OpenPrize = {
   value: number;
   profit: boolean;
   gift: {
+    id?: string;
     slug: string;
     name: string;
     model: string;
@@ -314,7 +315,7 @@ export function CasesScreen({
       if (data.prize.kind === "gift" && data.prize.gift) {
         const g = data.prize.gift;
         claimed = {
-          id: `case_${Date.now()}_${g.nftId}`,
+          id: g.id ?? `case_${Date.now()}_${g.nftId}`,
           slug: g.slug,
           name: g.name,
           model: g.model,
