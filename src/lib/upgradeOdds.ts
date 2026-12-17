@@ -119,6 +119,30 @@ export function resolveUpgradeChance(input: {
   return { chance: 0, mult: 1, fair: false };
 }
 
+/** Green win sector centered at bottom (180°), span = chance% of the circle. */
+export function greenSector(chance: number) {
+  const span = (Math.max(0, Math.min(100, chance)) / 100) * 360;
+  const start = 180 - span / 2;
+  const end = 180 + span / 2;
+  return { span, start, end };
+}
+
+export function inGreenZone(landDeg: number, chance: number) {
+  const { start, end } = greenSector(chance);
+  const d = ((landDeg % 360) + 360) % 360;
+  return d >= start && d <= end;
+}
+
+/** Cheapest/priciest target relative to the source that keeps the odds honest. */
+export const UPGRADE_MIN_RATIO = 1.02;
+export const UPGRADE_MIN_CHANCE = 3;
+
+export function upgradeTargetAllowed(sourceTon: number, targetTon: number): boolean {
+  if (!(sourceTon > 0) || !(targetTon > 0)) return false;
+  if (targetTon <= sourceTon * UPGRADE_MIN_RATIO) return false;
+  return (sourceTon / targetTon) * UPGRADE_HOUSE * 100 >= UPGRADE_MIN_CHANCE;
+}
+
 export function formatTon(n: number): string {
   if (!Number.isFinite(n)) return "—";
   if (n >= 100) return n.toFixed(0);
