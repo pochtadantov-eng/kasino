@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { TonDepositPanel } from "@/components/TonDepositPanel";
 import { CasesScreen } from "@/components/CasesScreen";
@@ -19,6 +19,7 @@ import {
   type ClaimedGift,
 } from "@/lib/claimedGifts";
 import { sharpenGiftUrl } from "@/lib/telegramGifts";
+import { DEFAULT_ADMIN_LUCK, type AdminLuck, type CaseLuckMode } from "@/lib/adminLuckShared";
 
 type GameId = "slots" | "roulette" | "dice";
 type TabId =
@@ -81,9 +82,8 @@ export function CasinoApp() {
   const [casesReturnTab, setCasesReturnTab] = useState<TabId>("home");
   const [currency, setCurrency] = useState<Currency>("stars");
   const [stake, setStake] = useState(5);
-  const [adminTaps, setAdminTaps] = useState(0);
   const [adminOpen, setAdminOpen] = useState(false);
-  const adminTapTimer = useRef<number | null>(null);
+  const [adminLuck, setAdminLuck] = useState<AdminLuck>(DEFAULT_ADMIN_LUCK);
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState("");
   const [slotsReels, setSlotsReels] = useState(["✦", "★", "◆"]);
@@ -300,17 +300,39 @@ export function CasinoApp() {
 
   function onTopbarAvatarTap() {
     if (!isAdmin) return;
-    if (adminTapTimer.current) window.clearTimeout(adminTapTimer.current);
-    const next = adminTaps + 1;
-    if (next >= 3) {
-      setAdminTaps(0);
+    // Hidden entry: only the inventory topbar avatar opens admin.
+    if (tab !== "inventory") {
+      setAdminOpen(false);
       setTab("inventory");
-      setAdminOpen(true);
       return;
     }
-    setAdminTaps(next);
-    adminTapTimer.current = window.setTimeout(() => setAdminTaps(0), 900);
+    setAdminOpen((open) => !open);
   }
+
+  useEffect(() => {
+    if (tab !== "inventory") setAdminOpen(false);
+  }, [tab]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminLuck(DEFAULT_ADMIN_LUCK);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/admin/luck");
+        if (!res.ok) return;
+        const data = (await res.json()) as { luck?: AdminLuck };
+        if (!cancelled && data.luck) setAdminLuck(data.luck);
+      } catch {
+        /* keep defaults */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
 
   function play() {
     if (!player || pending) return;
@@ -709,8 +731,9 @@ export function CasinoApp() {
           player={player}
           isAdmin={isAdmin}
           adminOpen={adminOpen}
-          onAdminOpen={() => setAdminOpen(true)}
+          adminLuck={adminLuck}
           onAdminClose={() => setAdminOpen(false)}
+          onAdminLuckChange={setAdminLuck}
           onPlayerUpdate={(p) => setPlayer(p)}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
@@ -720,6 +743,7 @@ export function CasinoApp() {
       {tab === "upgrade" ? (
         <UpgradeEpic
           initialGift={upgradeGift}
+          forceWin={isAdmin && adminLuck.upgradeForceWin}
           onOpenInventory={() => {
             setUpgradeGift(null);
             setTab("inventory");
@@ -1085,8 +1109,9 @@ function InventoryScreen({
   player,
   isAdmin,
   adminOpen,
-  onAdminOpen,
+  adminLuck,
   onAdminClose,
+  onAdminLuckChange,
   onPlayerUpdate,
   onUpgrade,
   onStatus,
@@ -1094,8 +1119,9 @@ function InventoryScreen({
   player: SessionPlayer;
   isAdmin: boolean;
   adminOpen: boolean;
-  onAdminOpen: () => void;
+  adminLuck: AdminLuck;
   onAdminClose: () => void;
+  onAdminLuckChange: (luck: AdminLuck) => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
@@ -1200,14 +1226,14 @@ function InventoryScreen({
         </button>
       </div>
 
-      {isAdmin ? (
-        <button type="button" className="btn gift-btn gift-btn-withdraw mb-3" onClick={onAdminOpen}>
-          Админ-панель · игроки и балансы
-        </button>
-      ) : null}
-
       {adminOpen && isAdmin ? (
-        <AdminPanel player={player} onClose={onAdminClose} onPlayerUpdate={onPlayerUpdate} />
+        <AdminPanel
+          player={player}
+          luck={adminLuck}
+          onClose={onAdminClose}
+          onLuckChange={onAdminLuckChange}
+          onPlayerUpdate={onPlayerUpdate}
+        />
       ) : null}
 
       {items.length === 0 ? (
@@ -1354,11 +1380,15 @@ function InventoryScreen({
 
 function AdminPanel({
   player,
+  luck,
   onClose,
+  onLuckChange,
   onPlayerUpdate,
 }: {
   player: SessionPlayer;
+  luck: AdminLuck;
   onClose: () => void;
+  onLuckChange: (luck: AdminLuck) => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
 }) {
   const [users, setUsers] = useState<AdminPlayerRow[]>([]);
@@ -1367,9 +1397,43 @@ function AdminPanel({
   const [tonInput, setTonInput] = useState(String(player.wallet.ton));
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [luckBusy, setLuckBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const selected = users.find((u) => u.id === selectedId) ?? null;
+
+  async function saveLuck(patch: Partial<AdminLuck>) {
+    const next: AdminLuck = {
+      upgradeForceWin:
+        typeof patch.upgradeForceWin === "boolean" ? patch.upgradeForceWin : luck.upgradeForceWin,
+      caseMode: (patch.caseMode as CaseLuckMode | undefined) ?? luck.caseMode,
+      gamesForceWin:
+        typeof patch.gamesForceWin === "boolean" ? patch.gamesForceWin : luck.gamesForceWin,
+    };
+    onLuckChange(next);
+    setLuckBusy(true);
+    setStatus("");
+    try {
+      const res = await fetch("/api/admin/luck", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      const data = (await res.json()) as { luck?: AdminLuck; error?: string };
+      if (!res.ok || !data.luck) {
+        onLuckChange(luck);
+        setStatus(data.error === "forbidden" ? "Нет доступа" : data.error || "Ошибка удачи");
+        return;
+      }
+      onLuckChange(data.luck);
+      setStatus("Удача сохранена");
+    } catch {
+      onLuckChange(luck);
+      setStatus("Сеть недоступна");
+    } finally {
+      setLuckBusy(false);
+    }
+  }
 
   async function loadUsers(opts?: { seedInputs?: boolean }) {
     if (opts?.seedInputs) setLoading(true);
@@ -1471,7 +1535,7 @@ function AdminPanel({
     <div className="exchange-panel admin-panel mt-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <div className="text-sm font-bold">Админ · игроки</div>
+          <div className="text-sm font-bold">Админ · панель</div>
           <div className="text-[10px] text-[var(--muted)]">
             {loading
               ? "Загрузка…"
@@ -1481,6 +1545,53 @@ function AdminPanel({
         <button type="button" className="btn btn-soft px-2 py-1 text-xs" onClick={onClose}>
           Закрыть
         </button>
+      </div>
+
+      <div className="admin-luck mt-3">
+        <div className="text-xs font-semibold">Моя удача</div>
+        <p className="mt-1 text-[10px] text-[var(--muted)]">
+          Только для вашего аккаунта. Остальные игроки играют по честным шансам.
+        </p>
+        <label className="admin-luck-row">
+          <span>Апгрейд · всегда выигрыш</span>
+          <input
+            type="checkbox"
+            checked={luck.upgradeForceWin}
+            disabled={luckBusy}
+            onChange={(e) => void saveLuck({ upgradeForceWin: e.target.checked })}
+          />
+        </label>
+        <label className="admin-luck-row">
+          <span>Слоты / рулетка / кости · всегда плюс</span>
+          <input
+            type="checkbox"
+            checked={luck.gamesForceWin}
+            disabled={luckBusy}
+            onChange={(e) => void saveLuck({ gamesForceWin: e.target.checked })}
+          />
+        </label>
+        <div className="admin-luck-cases">
+          <span className="admin-luck-cases-label">Кейсы</span>
+          <div className="admin-luck-chips">
+            {(
+              [
+                { id: "fair" as const, label: "Честно" },
+                { id: "always_win" as const, label: "Всегда плюс" },
+                { id: "best_gift" as const, label: "Топ-подарок" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`admin-luck-chip ${luck.caseMode === opt.id ? "is-active" : ""}`}
+                disabled={luckBusy}
+                onClick={() => void saveLuck({ caseMode: opt.id })}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="admin-user-list mt-3">

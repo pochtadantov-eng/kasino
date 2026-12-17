@@ -1223,10 +1223,73 @@ body {
 }
 
 .admin-panel {
-  max-height: min(70vh, 560px);
+  max-height: min(78vh, 640px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.admin-luck {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #0c0c10;
+  padding: 10px 12px;
+}
+
+.admin-luck-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-luck-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #7c5cff;
+  cursor: pointer;
+}
+
+.admin-luck-cases {
+  margin-top: 12px;
+}
+
+.admin-luck-cases-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.admin-luck-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-luck-chip {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #16161a;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.admin-luck-chip.is-active {
+  color: #fff;
+  border-color: rgba(124, 92, 255, 0.55);
+  background: rgba(124, 92, 255, 0.22);
+}
+
+.admin-luck-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .admin-user-list {

@@ -119,11 +119,14 @@ export function UpgradeEpic({
   initialGift,
   onOpenInventory,
   onSellGift,
+  forceWin = false,
 }: {
   initialGift: ClaimedGift | null;
   onOpenInventory: () => void;
   /** Sell prize for TON (client wallet bump). */
   onSellGift?: (gift: ClaimedGift, priceTon: number) => void;
+  /** Admin luck: always land in the green sector. */
+  forceWin?: boolean;
 }) {
   const [source, setSource] = useState<ClaimedGift | null>(initialGift);
   const [target, setTarget] = useState<UpgradeTarget | null>(null);
@@ -196,8 +199,9 @@ export function UpgradeEpic({
     [sourceTon, targetTon, preset],
   );
 
-  const chance = source && target ? odds.chance : preset ? presetNominalChance(preset) : 0;
-  const ready = Boolean(source && target && chance > 0);
+  const fairChance = source && target ? odds.chance : preset ? presetNominalChance(preset) : 0;
+  const chance = forceWin && fairChance > 0 ? 100 : fairChance;
+  const ready = Boolean(source && target && fairChance > 0);
 
   const filteredTargets = useMemo(() => {
     if (!sourceTon) return targetPool;
@@ -334,8 +338,12 @@ export function UpgradeEpic({
     setResultKind("");
     setOutcome(null);
 
-    const land = Math.random() * 360;
-    const win = inGreenZone(land, live.chance);
+    const displayChance = forceWin ? 100 : live.chance;
+    const { start, end } = greenSector(displayChance);
+    const land = forceWin
+      ? start + (end - start) * (0.35 + Math.random() * 0.3)
+      : Math.random() * 360;
+    const win = forceWin || inGreenZone(land, live.chance);
     const turns = 5 + Math.floor(Math.random() * 4);
     const from = needleDeg;
     const base = Math.ceil(from / 360) * 360;
@@ -346,7 +354,7 @@ export function UpgradeEpic({
       setSpinning(false);
       if (win) {
         const prize = applyWin(source, target, targetTon, live.mult);
-        setOutcome({ kind: "win", gift: prize, ton: targetTon, chance: live.chance });
+        setOutcome({ kind: "win", gift: prize, ton: targetTon, chance: displayChance });
         setResultKind("win");
       } else {
         applyLose(source, live.chance, sourceTon);
