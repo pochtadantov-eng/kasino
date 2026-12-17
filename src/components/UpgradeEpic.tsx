@@ -4,6 +4,7 @@ import { GiftLottie, GiftStill } from "@/components/GiftLottie";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ensureStarterGifts,
+  loadClaimedGifts,
   removeClaimedGift,
   saveClaimedGift,
   type ClaimedGift,
@@ -123,8 +124,8 @@ export function UpgradeEpic({
 }: {
   initialGift: ClaimedGift | null;
   onOpenInventory: () => void;
-  /** Sell prize for TON (client wallet bump). */
-  onSellGift?: (gift: ClaimedGift, priceTon: number) => void;
+  /** Credit TON on the server and update the session wallet. */
+  onSellGift?: (gift: ClaimedGift, priceTon: number) => void | Promise<void>;
   /** Admin luck: always land in the green sector. */
   forceWin?: boolean;
 }) {
@@ -297,18 +298,27 @@ export function UpgradeEpic({
     closeOutcomeModal();
   }
 
-  function onWinSell() {
-    if (!outcome || outcome.kind !== "win") return;
+  async function onWinSell() {
+    if (!outcome || outcome.kind !== "win" || busy) return;
     const prize = outcome.gift;
     const price = outcome.ton || giftTonPrice(prize.slug, prize.multiplier, floors);
-    removeClaimedGift(prize.id);
-    onSellGift?.(prize, price);
-    setSource(null);
-    setTarget(null);
-    setPreset(null);
-    setResult(`Продано за ${formatTon(price)} TON`);
-    setResultKind("");
-    closeOutcomeModal();
+    setBusy(true);
+    try {
+      await onSellGift?.(prize, price);
+      removeClaimedGift(prize.id);
+      setInventory(loadClaimedGifts());
+      setSource(null);
+      setTarget(null);
+      setPreset(null);
+      setResult(`Продано за ${formatTon(price)} TON`);
+      setResultKind("");
+      closeOutcomeModal();
+    } catch {
+      setResult("Не удалось продать");
+      setResultKind("lose");
+    } finally {
+      setBusy(false);
+    }
   }
 
   function onWinInventory() {
@@ -640,8 +650,13 @@ export function UpgradeEpic({
                   >
                     Улучшить
                   </button>
-                  <button type="button" className="upgrade-win-btn upgrade-win-btn-sell" onClick={onWinSell}>
-                    Продать
+                  <button
+                    type="button"
+                    className="upgrade-win-btn upgrade-win-btn-sell"
+                    disabled={busy}
+                    onClick={() => void onWinSell()}
+                  >
+                    {busy ? "Продаём…" : "Продать"}
                   </button>
                   <button
                     type="button"
