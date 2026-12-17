@@ -199,9 +199,8 @@ export function UpgradeEpic({
     [sourceTon, targetTon, preset],
   );
 
-  const fairChance = source && target ? odds.chance : preset ? presetNominalChance(preset) : 0;
-  const chance = forceWin && fairChance > 0 ? 100 : fairChance;
-  const ready = Boolean(source && target && fairChance > 0);
+  const chance = source && target ? odds.chance : preset ? presetNominalChance(preset) : 0;
+  const ready = Boolean(source && target && chance > 0);
 
   const filteredTargets = useMemo(() => {
     if (!sourceTon) return targetPool;
@@ -338,10 +337,10 @@ export function UpgradeEpic({
     setResultKind("");
     setOutcome(null);
 
-    const displayChance = forceWin ? 100 : live.chance;
-    const { start, end } = greenSector(displayChance);
+    // Luck keeps the real green arc; the needle just always lands inside it.
+    const { start, end } = greenSector(live.chance);
     const land = forceWin
-      ? start + (end - start) * (0.35 + Math.random() * 0.3)
+      ? start + (end - start) * (0.12 + Math.random() * 0.76)
       : Math.random() * 360;
     const win = forceWin || inGreenZone(land, live.chance);
     const turns = 5 + Math.floor(Math.random() * 4);
@@ -354,7 +353,7 @@ export function UpgradeEpic({
       setSpinning(false);
       if (win) {
         const prize = applyWin(source, target, targetTon, live.mult);
-        setOutcome({ kind: "win", gift: prize, ton: targetTon, chance: displayChance });
+        setOutcome({ kind: "win", gift: prize, ton: targetTon, chance: live.chance });
         setResultKind("win");
       } else {
         applyLose(source, live.chance, sourceTon);
