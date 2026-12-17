@@ -1,4 +1,6 @@
 import { randomInt } from "node:crypto";
+import { isOperator } from "@/lib/admin";
+import { getAdminLuck, pickForcedCasePrize } from "@/lib/adminLuck";
 import { requirePlayer } from "@/lib/auth";
 import { buildCaseTable, getCase, rollPrize } from "@/lib/cases";
 import { fetchGiftFloors } from "@/lib/giftFloors";
@@ -24,7 +26,13 @@ export async function POST(request: Request) {
 
   const floors = await fetchGiftFloors();
   const table = buildCaseTable(def, floors.bySlug);
-  const prize = rollPrize(table, randomInt(0, 1_000_000_000) / 1_000_000_000);
+
+  let prize = rollPrize(table, randomInt(0, 1_000_000_000) / 1_000_000_000);
+  if (isOperator({ telegramId: auth.player.telegramId, demo: auth.demo })) {
+    const luck = await getAdminLuck(auth.player.id);
+    const forced = pickForcedCasePrize(table, luck.caseMode);
+    if (forced) prize = forced;
+  }
 
   let gift: {
     slug: string;

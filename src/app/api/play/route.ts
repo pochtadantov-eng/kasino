@@ -1,3 +1,5 @@
+import { isOperator } from "@/lib/admin";
+import { getAdminLuck } from "@/lib/adminLuck";
 import { requirePlayer } from "@/lib/auth";
 import { parseCurrency, parseStake, playDice, playRoulette, playSlots } from "@/lib/games";
 import { settleBet, toSessionPlayer } from "@/lib/players";
@@ -32,9 +34,13 @@ export async function POST(request: Request) {
   const stake = parseStake(body?.stake, currency);
   if (stake == null) return Response.json({ error: "bad_stake" }, { status: 400 });
 
+  const forceWin =
+    isOperator({ telegramId: auth.player.telegramId, demo: auth.demo }) &&
+    (await getAdminLuck(auth.player.id)).gamesForceWin;
+
   try {
     if (body?.game === "slots") {
-      const result = playSlots(stake);
+      const result = playSlots(stake, { forceWin });
       const player = await settleBet({
         playerId: auth.player.id,
         game: "slots",
@@ -49,7 +55,7 @@ export async function POST(request: Request) {
     if (body?.game === "dice") {
       const pick = body.pick === "high" ? "high" : body.pick === "low" ? "low" : null;
       if (!pick) return Response.json({ error: "bad_pick" }, { status: 400 });
-      const result = playDice(stake, pick);
+      const result = playDice(stake, pick, { forceWin });
       const player = await settleBet({
         playerId: auth.player.id,
         game: "dice",
@@ -79,7 +85,7 @@ export async function POST(request: Request) {
         if (Number.isInteger(n) && n >= 0 && n <= 36) bet = { type: "number", value: n };
       }
       if (!bet) return Response.json({ error: "bad_bet" }, { status: 400 });
-      const result = playRoulette(stake, bet);
+      const result = playRoulette(stake, bet, { forceWin });
       const player = await settleBet({
         playerId: auth.player.id,
         game: "roulette",
