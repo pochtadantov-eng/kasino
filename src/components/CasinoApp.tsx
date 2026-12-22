@@ -25,6 +25,7 @@ type GameId = "slots" | "roulette" | "dice";
 type TabId =
   | "home"
   | "hub"
+  | "rocket"
   | "play"
   | "wallet"
   | "rating"
@@ -534,6 +535,7 @@ export function CasinoApp() {
 
       {tab === "home" ? (
         <HomeScreen
+          onOpenRocket={() => setTab("rocket")}
           onOpenGame={openGame}
           onOpenPlayHub={openPlayHub}
           onOpenCases={openCases}
@@ -549,6 +551,15 @@ export function CasinoApp() {
           onOpenCases={openCases}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
+        />
+      ) : null}
+
+      {tab === "rocket" ? (
+        <iframe
+          title="Ракетка — Nova Flight"
+          src="/nova_flight_v4.html"
+          sandbox="allow-scripts"
+          className="block h-[calc(100dvh-10rem)] w-full border-0"
         />
       ) : null}
 
@@ -789,7 +800,7 @@ export function CasinoApp() {
             type="button"
             className={`nav-item ${
               tab === id ||
-              (id === "home" && (tab === "play" ||
+              (id === "home" && (tab === "rocket" || tab === "play" ||
                   tab === "hub" ||
                   tab === "cases" ||
                   tab === "upgrade" ||
@@ -868,6 +879,7 @@ function NavIcon({ name }: { name: "inventory" | "invite" | "home" | "rating" | 
 }
 
 function HomeScreen({
+  onOpenRocket,
   onOpenGame,
   onOpenPlayHub,
   onOpenCases,
@@ -875,6 +887,7 @@ function HomeScreen({
   inTelegram,
 }: {
   onOpenGame: (id: GameId) => void;
+  onOpenRocket: () => void;
   onOpenPlayHub: () => void;
   onOpenCases: () => void;
   demo: boolean;
@@ -885,7 +898,7 @@ function HomeScreen({
       <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
       <div className="preview-stack">
-        <RocketPlate onOpenGame={() => onOpenGame("dice")} />
+        <RocketPlate onOpenGame={onOpenRocket} />
 
         <button
           type="button"
