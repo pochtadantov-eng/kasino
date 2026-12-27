@@ -2866,3 +2866,66 @@ body {
   48% { opacity: 1; }
   72%, 100% { transform: translateX(80%) rotate(8deg); opacity: 0; }
 }
+
+
+/* Upgradeer hero plate */
+.epic-card-upgrade-live {
+  min-height: 148px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 72% 46%, rgba(187,247,208,.28), transparent 26%),
+    linear-gradient(115deg, #4ade80 0%, #16a34a 48%, #065f46 100%);
+}
+.epic-card-upgrade-live .epic-card-copy {
+  z-index: 6;
+  max-width: 52%;
+}
+.epic-card-upgrade-live .epic-card-title {
+  font-size: 28px;
+  text-shadow: 0 3px 18px rgba(5,46,22,.5);
+}
+.epic-card-upgrade-live .epic-card-sub {
+  font-size: 12px;
+  color: rgba(236,253,245,.9);
+}
+.epic-card-upgrade-live .epic-upg-preview {
+  width: 132px;
+  height: 132px;
+  z-index: 4;
+  filter: drop-shadow(0 10px 22px rgba(5,46,22,.5));
+}
+.epic-card-upgrade-live .epic-upg-core {
+  inset: 20px;
+  background: radial-gradient(circle at 35% 25%, #334155, #071b13 72%);
+  box-shadow: 0 0 0 2px rgba(220,252,231,.32), inset 0 0 22px rgba(74,222,128,.32), 0 0 28px rgba(187,247,208,.34);
+}
+.epic-card-upgrade-live .epic-upg-gift {
+  animation: upgrade-gift-float 2.2s ease-in-out infinite;
+}
+.epic-card-upgrade-live .epic-upg-green {
+  stroke: #ecfdf5;
+  filter: drop-shadow(0 0 5px #bbf7d0);
+}
+.epic-card-upgrade-live .epic-upg-needle line {
+  filter: drop-shadow(0 0 4px #fff);
+}
+.epic-card-upgrade-live::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: .2;
+  background-image: linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(90deg, transparent, #000 58%, transparent);
+  animation: upgrade-grid-drift 5s linear infinite;
+}
+@keyframes upgrade-gift-float {
+  0%,100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-5px) rotate(2deg); }
+}
+@keyframes upgrade-grid-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(22px); }
+}
