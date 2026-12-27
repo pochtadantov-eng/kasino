@@ -436,8 +436,9 @@ export function EpicHome({
       <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
       <div className="epic-grid">
-        <button type="button" className="epic-card epic-card-upgrade" onClick={onOpenUpgrade}>
+        <button type="button" className="epic-card epic-card-upgrade epic-card-upgrade-live" onClick={onOpenUpgrade}>
           <CrownHit />
+          <span className="epic-upgrade-live-pill"><span className="epic-upgrade-live-dot" /> LIVE</span>
           <div className="epic-card-copy">
             <div className="epic-card-title">Улучшение</div>
             <div className="epic-card-sub">Выбери подарок мечты</div>
