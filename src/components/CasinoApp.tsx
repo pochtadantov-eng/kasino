@@ -766,16 +766,6 @@ export function CasinoApp() {
             setUpgradeGift(null);
             setTab("inventory");
           }}
-          onSellGift={async (gift) => {
-            const res = await sellGiftOnServer(gift);
-            if (!res.ok) {
-              setStatus(res.error);
-              throw new Error(res.error);
-            }
-            setPlayer(res.player);
-            setStatus(`Продано за ${res.amount.toFixed(2)} TON`);
-            setUpgradeGift(null);
-          }}
         />
       ) : null}
 
@@ -806,6 +796,7 @@ export function CasinoApp() {
           <button
             key={id}
             type="button"
+            data-nav={id}
             className={`nav-item ${
               tab === id ||
               (id === "home" && (tab === "rocket" || tab === "play" ||
