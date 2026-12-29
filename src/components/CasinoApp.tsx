@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
-import { TonDepositPanel } from "@/components/TonDepositPanel";
+import { WalletScreen } from "@/components/WalletScreen";
 import { CasesScreen } from "@/components/CasesScreen";
 import { GiftLottie } from "@/components/GiftLottie";
 import { EpicHome } from "@/components/EpicHome";
@@ -437,7 +437,7 @@ export function CasinoApp() {
       const data = res?.ok ? await res.json() : null;
       if (data?.player) {
         setPlayer(data.player);
-        setStatus(`Зачислено ${data.credited} TON`);
+        setStatus(`Зачислено ${formatTon(data.credited)} TON`);
       }
     };
     void sync();
@@ -742,7 +742,7 @@ export function CasinoApp() {
 
       {tab === "wallet" ? (
         <WalletScreen
-          payments={payments}
+          starsLive={Boolean(payments?.stars)}
           currency={currency}
           setCurrency={setCurrency}
           onDeposit={(n) => void deposit(n)}
@@ -971,105 +971,6 @@ async function sellGiftOnServer(
   } catch {
     return { ok: false, error: "Сеть недоступна" };
   }
-}
-
-function WalletScreen({
-  payments,
-  currency,
-  setCurrency,
-  onDeposit,
-  onTonCredited,
-  onStatus,
-  status,
-}: {
-  payments: Payments | null;
-  currency: Currency;
-  setCurrency: (c: Currency) => void;
-  onDeposit: (n: number) => void;
-  onTonCredited: (player: SessionPlayer) => void;
-  onStatus: (msg: string) => void;
-  status: string;
-}) {
-  return (
-    <section className="fade-up px-4 pb-4">
-      <h2 className="mb-3 text-xl font-bold">Пополнить</h2>
-      <div className="pay-tabs mb-4">
-        <button
-          type="button"
-          className={`pay-tab ${currency === "ton" ? "active" : ""}`}
-          onClick={() => setCurrency("ton")}
-        >
-          <TonIcon size={14} />
-          TON
-        </button>
-        <button
-          type="button"
-          className={`pay-tab ${currency === "stars" ? "active" : ""}`}
-          onClick={() => setCurrency("stars")}
-        >
-          <StarIcon size={14} />
-          Stars
-        </button>
-      </div>
-
-      {currency === "stars" ? (
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
-          <p className="text-sm text-[var(--muted)]">
-            {payments?.stars
-              ? "Оплата Stars — баланс обновится сразу после подтверждения в Telegram"
-              : "Демо-пополнение Stars"}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[50, 100, 250, 500, 1000].map((amount) => (
-              <button
-                key={amount}
-                type="button"
-                className="btn btn-soft px-3 py-2 text-sm"
-                onClick={() => onDeposit(amount)}
-              >
-                +{amount} ★
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="btn btn-purple mt-4 w-full py-3.5"
-            onClick={() => onDeposit(50)}
-          >
-            Пополнить Stars
-          </button>
-        </div>
-      ) : payments?.tonConnect || !payments?.demoMode ? (
-        <TonDepositPanel
-          enabled={Boolean(payments?.tonConnect)}
-          onCredited={onTonCredited}
-          onStatus={onStatus}
-        />
-      ) : (
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-card)] p-4">
-          <p className="text-sm text-[var(--muted)]">Демо-пополнение TON</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[0.5, 1, 2, 5].map((amount) => (
-              <button
-                key={amount}
-                type="button"
-                className="btn btn-soft px-3 py-2 text-sm"
-                onClick={() => onDeposit(amount)}
-              >
-                +{amount} TON
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {status ? (
-        <p className="mt-3 text-center text-sm text-[var(--gold)]" role="status">
-          {status}
-        </p>
-      ) : null}
-    </section>
-  );
 }
 
 function Placeholder({ title, text }: { title: string; text: string }) {
