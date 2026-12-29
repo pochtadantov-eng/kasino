@@ -9,6 +9,8 @@ import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { ensureLiveFeedRunning } from "@/lib/liveFeedStore";
 import { RocketPlate } from "@/components/RocketPlate";
+import { RoulettePlate } from "@/components/RoulettePlate";
+import { PlayHubPlate } from "@/components/PlayHubPlate";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 import {
@@ -900,56 +902,8 @@ function HomeScreen({
       <div className="preview-stack">
         <RocketPlate onOpenGame={onOpenRocket} />
 
-        <button
-          type="button"
-          className="preview-card"
-          style={{
-            background: "linear-gradient(105deg, #ffca28 0%, #ff8f00 48%, #2979ff 49%, #1565c0 100%)",
-          }}
-          onClick={() => onOpenGame("roulette")}
-        >
-          <span className="badge">PVP HUB</span>
-          <div className="preview-title">РУЛЕТКА</div>
-          <div className="preview-sub">Цвет и чётность · до ×35 на число</div>
-          <div className="absolute bottom-3 right-3 flex -space-x-2">
-            {["А", "М", "К"].map((letter, i) => (
-              <span
-                key={letter}
-                className="grid h-8 w-8 place-items-center rounded-full border-2 border-white/40 text-xs font-bold"
-                style={{
-                  background: i === 1 ? "#7c5cff" : "#263238",
-                  animation: `bob 2.6s ease-in-out ${i * 0.25}s infinite`,
-                }}
-              >
-                {letter}
-              </span>
-            ))}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="preview-card"
-          style={{
-            background: "linear-gradient(135deg, #b388ff 0%, #7c5cff 50%, #4527a0 100%)",
-          }}
-          onClick={onOpenPlayHub}
-        >
-          <span className="badge badge-new">NEW</span>
-          <div className="preview-title">PLAY HUB</div>
-          <div className="preview-sub">Улучшение · Race · Mines · Spins · Plinko</div>
-          <div className="mt-3 flex gap-2">
-            {["✦", "★", "7"].map((s, i) => (
-              <span
-                key={s}
-                className="grid h-10 w-10 place-items-center rounded-xl bg-black/25 text-lg"
-                style={{ animation: `bob 2.2s ease-in-out ${i * 0.2}s infinite` }}
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-        </button>
+        <RoulettePlate onOpen={() => onOpenGame("roulette")} />
+        <PlayHubPlate onOpen={onOpenPlayHub} />
       </div>
 
       <div className="promo-grid">
