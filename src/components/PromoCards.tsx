@@ -1,6 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
 
+import { useEffect, useState } from "react";
 import { GiftSticker } from "@/components/GiftSticker";
+import { clock, useSecondsLeft } from "@/components/useCountdown";
 
 const SPARKS = [
   { left: "14%", top: "34%", delay: "0s" },
@@ -22,10 +24,26 @@ function Stage({ title, children }: { title: React.ReactNode; children: React.Re
   );
 }
 
-export function PromoCards({ onOpenCases }: { onOpenCases: () => void }) {
+export function PromoCards({ onOpenCases, onOpenFree }: { onOpenCases: () => void; onOpenFree: () => void }) {
+  const [freeAt, setFreeAt] = useState(0);
+  const freeLeft = useSecondsLeft(freeAt);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/cases/free", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ waitMs: number }>) : null))
+      .then((data) => {
+        if (alive && data) setFreeAt(Date.now() + data.waitMs);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   return (
     <div className="promo-grid">
-      <div className="drop is-gold">
+      <button type="button" className="drop is-gold" onClick={onOpenFree}>
         <Stage title={<>FREE<em>24</em></>}>
           <GiftSticker kind="ring" fallback="/art/ring.png" className="drop-art is-left" />
           <img src="/art/nail-bracelet.png" alt="" className="drop-art is-main" />
@@ -34,13 +52,11 @@ export function PromoCards({ onOpenCases }: { onOpenCases: () => void }) {
         <span className="drop-foot">
           <span>
             <b>Бонус дня</b>
-            <small>скоро</small>
+            <small>{freeLeft ? `через ${clock(freeLeft)}` : "готов"}</small>
           </span>
-          <button type="button" className="drop-btn" disabled>
-            FREE
-          </button>
+          <span className="drop-btn">FREE</span>
         </span>
-      </div>
+      </button>
 
       <button type="button" className="drop is-violet" onClick={onOpenCases}>
         <Stage title="КЕЙСЫ">

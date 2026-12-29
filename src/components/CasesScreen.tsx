@@ -14,7 +14,8 @@ import {
   unlockCaseSound,
 } from "@/lib/caseSound";
 import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
-import type { CaseDef, CasePrize } from "@/lib/cases";
+import { clock, useSecondsLeft } from "@/components/useCountdown";
+import { FREE_CASE, type CaseDef, type CasePrize } from "@/lib/cases";
 import { formatTon } from "@/lib/upgradeOdds";
 import {
   GIFT_COLLECTIONS,
@@ -72,7 +73,9 @@ const LANDED_MS = 900;
 
 type Rarity = "jackpot" | "rare" | "profit" | "loss";
 
+/** Colour of an item against the case price; the free case is measured against 1 TON. */
 function rarity(value: number, price: number): Rarity {
+  price ||= 1;
   if (value >= price * 8) return "jackpot";
   if (value >= price * 2.5) return "rare";
   return value > price ? "profit" : "loss";
@@ -114,7 +117,8 @@ function pct(n: number): string {
   const v = n * 100;
   if (v >= 10) return `${v.toFixed(0)}%`;
   if (v >= 1) return `${v.toFixed(1)}%`;
-  return `${v.toFixed(2)}%`;
+  if (v >= 0.1) return `${v.toFixed(2)}%`;
+  return `${v.toFixed(3)}%`;
 }
 
 function PrizeTile({ tile, price, landed }: { tile: Tile; price: number; landed: boolean }) {
@@ -178,6 +182,9 @@ export function CasesScreen({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [landed, setLanded] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** When the free case may be opened again (ms since the epoch). */
+  const [freeAt, setFreeAt] = useState(0);
+  const freeLeft = useSecondsLeft(freeAt);
 
   useEffect(() => setMuted(isCaseSoundMuted()), []);
 
@@ -206,6 +213,7 @@ export function CasesScreen({
         const res = await fetch("/api/cases", { cache: "no-store" });
         const data = (await res.json()) as {
           cases?: ApiCase[];
+          freeWaitMs?: number;
           error?: string;
         };
         if (cancelled) return;
@@ -214,6 +222,7 @@ export function CasesScreen({
           return;
         }
         setCases(data.cases);
+        setFreeAt(Date.now() + (data.freeWaitMs ?? 0));
       } catch {
         if (!cancelled) setLoadError("Не удалось загрузить кейсы");
       }
@@ -299,7 +308,7 @@ export function CasesScreen({
     pendingOutcome.current = null;
     stopTicking();
     setLanded(true);
-    if (!isCaseSoundMuted()) playCaseResult(result.prize.profit);
+    if (!isCaseSoundMuted()) playCaseResult(result.price ? result.prize.profit : result.prize.value >= 1);
     window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("medium");
     if (pendingPlayer.current) {
       onPlayerUpdateRef.current(pendingPlayer.current);
@@ -332,14 +341,20 @@ export function CasesScreen({
         error?: string;
         prize?: OpenPrize;
         player?: SessionPlayer;
+        waitMs?: number;
       };
       if (!res.ok || !data.prize || !data.player) {
+        if (data.error === "free_wait") setFreeAt(Date.now() + (data.waitMs ?? 0));
         setError(
           data.error === "insufficient_balance"
             ? "Не хватает TON на балансе"
             : data.error === "rate_limited"
               ? "Слишком часто — подождите секунду"
-              : "Не удалось открыть кейс",
+              : data.error === "free_wait"
+                ? "Бесплатный кейс сегодня уже открыт"
+                : data.error === "telegram_required"
+                  ? "Бесплатный кейс доступен только из Telegram"
+                  : "Не удалось открыть кейс",
         );
         setBusy(false);
         return;
@@ -360,6 +375,9 @@ export function CasesScreen({
         };
         saveClaimedGift(claimed);
       }
+
+      // the server counts the day from this opening
+      if (selected.id === FREE_CASE.id) setFreeAt(Date.now() + 24 * 3600 * 1000);
 
       pendingPlayer.current = data.player;
       pendingOutcome.current = {
@@ -438,16 +456,31 @@ export function CasesScreen({
               <button
                 key={c.id}
                 type="button"
-                className={`case-card${i === cases.length - 1 && cases.length % 2 ? " is-wide" : ""}`}
+                className={`case-card${
+                  c.id === FREE_CASE.id
+                    ? " is-wide is-free"
+                    : // the free case takes a row of its own, so count the paid ones
+                      i === cases.length - 1 && (cases.length - 1) % 2
+                      ? " is-wide"
+                      : ""
+                }`}
                 style={{ ["--case-accent" as string]: c.accent }}
                 onClick={() => selectCase(c)}
               >
                 <span className="case-card-top">до {formatTon(Math.max(...c.prizes.map((p) => p.value)))} TON</span>
                 <CaseHero c={c} />
                 <span className="case-card-name">{c.name}</span>
-                <span className="case-card-meta">шанс плюса {pct(c.winChance)}</span>
+                <span className="case-card-meta">{c.price ? `шанс плюса ${pct(c.winChance)}` : c.tagline}</span>
                 <span className="case-card-price">
-                  <TonIcon size={16} /> {formatTon(c.price)} TON
+                  {c.price ? (
+                    <>
+                      <TonIcon size={16} /> {formatTon(c.price)} TON
+                    </>
+                  ) : freeLeft ? (
+                    `через ${clock(freeLeft)}`
+                  ) : (
+                    "Бесплатно"
+                  )}
                 </span>
               </button>
             ))}
@@ -458,6 +491,7 @@ export function CasesScreen({
   }
 
   const prizes = [...selected.prizes].sort((a, b) => b.value - a.value);
+  const free = selected.id === FREE_CASE.id;
 
   return (
     <section
@@ -510,11 +544,13 @@ export function CasesScreen({
       <button
         type="button"
         className="case-open"
-        disabled={busy}
+        disabled={busy || (free && freeLeft > 0)}
         onClick={() => void openCase()}
       >
         {busy ? (
           "Открываем…"
+        ) : free ? (
+          freeLeft ? `Следующий через ${clock(freeLeft)}` : "Открыть бесплатно"
         ) : (
           <>
             Открыть за <TonIcon size={18} /> {formatTon(selected.price)} TON
@@ -522,8 +558,8 @@ export function CasesScreen({
         )}
       </button>
       <p className="mt-2 text-center text-xs text-[var(--muted)]">
-        Баланс: {formatTon(player.wallet.ton)} TON · возврат кейса ~
-        {Math.round(selected.rtp * 100)}% · плюс {pct(selected.winChance)}
+        Баланс: {formatTon(player.wallet.ton)} TON
+        {free ? null : ` · возврат кейса ~${Math.round(selected.rtp * 100)}% · плюс ${pct(selected.winChance)}`}
       </p>
       {error ? (
         <p
@@ -573,7 +609,7 @@ export function CasesScreen({
                 <p
                   className={`upgrade-win-eyebrow${outcome.prize.profit ? "" : " is-lose"}`}
                 >
-                  {outcome.prize.profit ? "Вы в плюсе" : "Не повезло"}
+                  {!outcome.price ? "Ваш приз" : outcome.prize.profit ? "Вы в плюсе" : "Не повезло"}
                 </p>
                 <h3 id="case-win-title" className="upgrade-win-title">
                   {outcome.prize.gift
@@ -604,12 +640,10 @@ export function CasesScreen({
                       {outcome.prize.gift
                         ? `#${outcome.prize.gift.nftId} · `
                         : ""}
-                      {formatTon(outcome.prize.value)} TON ·{" "}
-                      {outcome.prize.value - outcome.price >= 0 ? "+" : "−"}
-                      {formatTon(
-                        Math.abs(outcome.prize.value - outcome.price),
-                      )}{" "}
-                      к цене кейса
+                      {formatTon(outcome.prize.value)} TON
+                      {outcome.price
+                        ? ` · ${outcome.prize.value - outcome.price >= 0 ? "+" : "−"}${formatTon(Math.abs(outcome.prize.value - outcome.price))} к цене кейса`
+                        : ""}
                     </span>
                   </div>
                 </div>
@@ -640,7 +674,7 @@ export function CasesScreen({
                       closeOutcome();
                     }}
                   >
-                    Ещё раз
+                    {outcome.price ? "Ещё раз" : "Понятно"}
                   </button>
                 </div>
               </div>

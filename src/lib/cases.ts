@@ -27,8 +27,34 @@ export const CASES: CaseDef[] = [
   { id: "c300", name: "Король Пепе", tagline: "Самый дорогой кейс", price: 300, coverSlug: "plushpepe", accent: "#f2a900" },
 ];
 
+/** The daily case: opens for nothing, once per FREE_CASE_HOURS. */
+export const FREE_CASE: CaseDef = {
+  id: "free",
+  name: "FREE 24",
+  tagline: "Раз в 24 часа",
+  price: 0,
+  coverSlug: "moneypot",
+  accent: "#ffc21a",
+};
+
+export const FREE_CASE_HOURS = 24;
+
+/** [TON, chance]. The smallest amount takes whatever chance the rest leaves. */
+const FREE_TON: [number, number][] = [
+  [0.05, 0.3478],
+  [0.5, 0.04],
+  [1, 0.01],
+  [5, 0.001],
+  [8, 0.0005],
+  [15, 0.0002],
+];
+const FREE_TON_MIN = 0.005;
+const FREE_GIFT_MAX_TON = 40;
+/** Cheapest gift first; together 0.05%. */
+const FREE_GIFT_CHANCES = [0.0002, 0.00015, 0.0001, 0.00005];
+
 export function getCase(id: string): CaseDef | null {
-  return CASES.find((c) => c.id === id) ?? null;
+  return [FREE_CASE, ...CASES].find((c) => c.id === id) ?? null;
 }
 
 /** Fallback floors (TON) when Portals is unreachable. */
@@ -142,7 +168,40 @@ function normalize(items: RawPrize[]): RawPrize[] {
   return items.map((i) => ({ ...i, share: i.share / sum }));
 }
 
+function buildFreeCaseTable(floors: Record<string, number>): CaseTable {
+  const gifts = spread(
+    giftPool(floors).filter((g) => g.value <= FREE_GIFT_MAX_TON),
+    FREE_GIFT_CHANCES.length,
+  ).map((g, i) => ({
+    id: `gift_${g.slug}`,
+    kind: "gift" as const,
+    value: g.value,
+    slug: g.slug,
+    name: g.name,
+    chance: FREE_GIFT_CHANCES[i]!,
+    profit: true,
+  }));
+  const ton = FREE_TON.map(([value, chance]) => ({
+    id: `ton_${value}`,
+    kind: "ton" as const,
+    value,
+    chance,
+    profit: true,
+  }));
+  const taken = [...ton, ...gifts].reduce((a, p) => a + p.chance, 0);
+  const prizes: CasePrize[] = [
+    ...gifts,
+    ...ton,
+    { id: `ton_${FREE_TON_MIN}`, kind: "ton", value: FREE_TON_MIN, chance: 1 - taken, profit: true },
+  ];
+  prizes.sort((a, b) => b.value - a.value);
+  const giftChance = gifts.reduce((a, p) => a + p.chance, 0);
+  // nothing is paid for it, so there is no return to speak of
+  return { caseId: FREE_CASE.id, price: 0, prizes, rtp: 0, winChance: 1, giftChance };
+}
+
 export function buildCaseTable(def: CaseDef, floors: Record<string, number>): CaseTable {
+  if (def.id === FREE_CASE.id) return buildFreeCaseTable(floors);
   const P = def.price;
   const pool = giftPool(floors);
 

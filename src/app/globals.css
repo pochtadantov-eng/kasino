@@ -2977,6 +2977,13 @@ button.drop:active { transform: scale(0.98); }
 .preview-card.is-closed > :not(.closed-mark) { filter: grayscale(0.9); }
 .preview-card.is-closed * { animation-play-state: paused !important; }
 .fi.is-closed .fi-balls { display: none; }
+/* closed hub tiles: grey and still, like the closed plates on the home screen */
+.gp.is-closed,
+.hub-card.is-closed { --in: #55555e; --out: #1f1f25; --edge: #121216; }
+.gp.is-closed > :not(.closed-mark),
+.hub-card.is-closed > :not(.closed-mark) { filter: grayscale(1) brightness(0.65); }
+.gp.is-closed *,
+.hub-card.is-closed * { animation: none !important; transition: none !important; }
 .closed-mark {
   position: absolute;
   left: 50%;
@@ -3582,4 +3589,26 @@ button.drop:active { transform: scale(0.98); }
 .gift-card-media .gift-lottie {
   position: absolute;
   inset: 0;
+}
+
+/* the daily case: the same card, in gold with a light passing over it */
+.case-card.is-free { border-color: #ffd23f; box-shadow: 0 0 0 1px rgba(255, 210, 63, 0.5), 0 0 24px rgba(255, 194, 26, 0.35); }
+.case-card.is-free::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -40%;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: rotate(18deg);
+  pointer-events: none;
+  animation: free-sheen 3.2s ease-in-out infinite;
+}
+.case-card.is-free .case-card-name { color: #ffe27a; font-style: italic; font-size: 20px; }
+.case-card.is-free .case-card-price { background: linear-gradient(180deg, #ffe27a, #ffb300); color: #3a2400; font-variant-numeric: tabular-nums; }
+@keyframes free-sheen {
+  0% { left: -40%; }
+  55%, 100% { left: 130%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-card.is-free::after { display: none; }
 }

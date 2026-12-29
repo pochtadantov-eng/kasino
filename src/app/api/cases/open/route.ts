@@ -2,10 +2,11 @@ import { randomInt } from "node:crypto";
 import { isOperator } from "@/lib/admin";
 import { getAdminLuck, pickForcedCasePrize } from "@/lib/adminLuck";
 import { requirePlayer } from "@/lib/auth";
-import { buildCaseTable, getCase, rollPrize } from "@/lib/cases";
+import { buildCaseTable, FREE_CASE, getCase, rollPrize } from "@/lib/cases";
+import { claimFreeCase, freeCaseWaitMs, releaseFreeCase } from "@/lib/freeCase";
 import { fetchGiftFloors } from "@/lib/giftFloors";
 import { grantGift } from "@/lib/giftInventory";
-import { settleCaseOpen, toSessionPlayer } from "@/lib/players";
+import { creditBalance, getPlayer, settleCaseOpen, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
 import { GIFT_COLLECTIONS, pickExistingGiftNft } from "@/lib/telegramGifts";
 
@@ -24,6 +25,11 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { caseId?: string } | null;
   const def = body?.caseId ? getCase(body.caseId) : null;
   if (!def) return Response.json({ error: "bad_case" }, { status: 400 });
+  const free = def.id === FREE_CASE.id;
+  // a guest account costs nothing to make, so it gets no free prizes
+  if (free && (auth.demo || !auth.player.telegramId)) {
+    return Response.json({ error: "telegram_required" }, { status: 403 });
+  }
 
   const floors = await fetchGiftFloors();
   const table = buildCaseTable(def, floors.bySlug);
@@ -60,20 +66,38 @@ export async function POST(request: Request) {
     }
   }
 
+  if (free && !(await claimFreeCase(auth.player.id))) {
+    return Response.json(
+      { error: "free_wait", waitMs: await freeCaseWaitMs(auth.player.id) },
+      { status: 429 },
+    );
+  }
+
   try {
-    const player = await settleCaseOpen({
-      playerId: auth.player.id,
-      caseId: def.id,
-      price: def.price,
-      creditTon: gift ? 0 : prize.value,
-      prizeValue: prize.value,
-      result: {
-        prizeId: prize.id,
-        kind: gift ? "gift" : "ton",
-        value: prize.value,
-        gift: gift ? { slug: gift.slug, model: gift.model, nftId: gift.nftId } : null,
-      },
-    });
+    const settle = () =>
+      settleCaseOpen({
+        playerId: auth.player.id,
+        caseId: def.id,
+        price: def.price,
+        creditTon: gift ? 0 : prize.value,
+        prizeValue: prize.value,
+        result: {
+          prizeId: prize.id,
+          kind: gift ? "gift" : "ton",
+          value: prize.value,
+          gift: gift ? { slug: gift.slug, model: gift.model, nftId: gift.nftId } : null,
+        },
+      });
+    // nothing is staked on the free case, so it writes no bet
+    const credit = async () => {
+      if (!gift) {
+        return creditBalance(auth.player.id, "ton", prize.value, "case_prize", { caseId: def.id });
+      }
+      const current = await getPlayer(auth.player.id);
+      if (!current) throw new Error("player_not_found");
+      return current;
+    };
+    const player = await (free ? credit() : settle());
     if (gift) {
       const owned = await grantGift(auth.player.id, {
         slug: gift.slug,
@@ -99,6 +123,7 @@ export async function POST(request: Request) {
       player: toSessionPlayer(player, auth.demo),
     });
   } catch (error) {
+    if (free) await releaseFreeCase(auth.player.id);
     const message = error instanceof Error ? error.message : "case_failed";
     const status = message === "insufficient_balance" ? 400 : 500;
     return Response.json({ error: message }, { status });
