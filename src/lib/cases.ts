@@ -18,13 +18,13 @@ export type CaseDef = {
 };
 
 export const CASES: CaseDef[] = [
-  { id: "c1", name: "Новичок", tagline: "Первый шаг к подарку", price: 1, coverSlug: "icecream", accent: "#4fc3f7" },
-  { id: "c5", name: "Бронза", tagline: "Больше шансов на NFT", price: 5, coverSlug: "jellybunny", accent: "#cd8b5a" },
-  { id: "c15", name: "Серебро", tagline: "Редкие модели чаще", price: 15, coverSlug: "tophat", accent: "#b0bec5" },
-  { id: "c25", name: "Золото", tagline: "Дорогие подарки в игре", price: 25, coverSlug: "lovepotion", accent: "#f5c84c" },
-  { id: "c50", name: "Платина", tagline: "Для серьёзной игры", price: 50, coverSlug: "swisswatch", accent: "#80deea" },
-  { id: "c100", name: "Алмаз", tagline: "Топовые коллекции", price: 100, coverSlug: "preciouspeach", accent: "#7c5cff" },
-  { id: "c300", name: "Легенда", tagline: "Джекпот до x25+", price: 300, coverSlug: "plushpepe", accent: "#ff6bb5" },
+  { id: "c1", name: "Сладкий старт", tagline: "Первый шаг к подарку", price: 1, coverSlug: "icecream", accent: "#22b8f0" },
+  { id: "c5", name: "Зефирный зайка", tagline: "Подарки повеселее", price: 5, coverSlug: "jellybunny", accent: "#ff7a3d" },
+  { id: "c15", name: "Джентльмен", tagline: "Для тех, кто в шляпе", price: 15, coverSlug: "tophat", accent: "#2fc774" },
+  { id: "c25", name: "Зелье удачи", tagline: "Варим что-то дорогое", price: 25, coverSlug: "lovepotion", accent: "#ff4f9a" },
+  { id: "c50", name: "Время денег", tagline: "Для серьёзной игры", price: 50, coverSlug: "swisswatch", accent: "#4a7dff" },
+  { id: "c100", name: "Запретный плод", tagline: "Топовые коллекции", price: 100, coverSlug: "preciouspeach", accent: "#8f52ff" },
+  { id: "c300", name: "Король Пепе", tagline: "Самый дорогой кейс", price: 300, coverSlug: "plushpepe", accent: "#f2a900" },
 ];
 
 export function getCase(id: string): CaseDef | null {
