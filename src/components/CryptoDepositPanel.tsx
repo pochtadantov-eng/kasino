@@ -3,15 +3,17 @@
 import { useEffect, useState } from "react";
 import { CHAIN, THEME, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
 import { Backdrop, Sparks } from "@/components/HubPreviews";
+import { LimitDialog } from "@/components/LimitDialog";
 import { TonCoin, UsdtCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
+import { DEPOSIT_LIMITS } from "@/lib/limits";
 import type { SessionPlayer } from "@/lib/types";
 
 type Asset = "ton" | "usdt";
 
 const ASSETS = {
-  ton: { label: "TON", Coin: TonCoin, amounts: [0.5, 1, 2, 5, 10], min: 0.05, max: 100 },
-  usdt: { label: "USDT", Coin: UsdtCoin, amounts: [1, 5, 10, 25, 50], min: 0.5, max: 300 },
+  ton: { label: "TON", Coin: TonCoin, amounts: [0.5, 1, 2, 5, 10], ...DEPOSIT_LIMITS.ton },
+  usdt: { label: "USDT", Coin: UsdtCoin, amounts: [1, 5, 10, 25, 50], ...DEPOSIT_LIMITS.usdt },
 } as const;
 
 const ERRORS: Record<string, string> = {
@@ -224,6 +226,14 @@ export function CryptoDepositPanel({
       >
         {!wallet ? "Подключить кошелёк" : busy ? "Ждём сеть…" : valid ? `Пополнить ${amount} ${label}` : "Введите сумму"}
       </button>
+
+      {amount > max ? (
+        <LimitDialog
+          max={`${max} ${label}`}
+          onAccept={() => setInput(String(max))}
+          onDecline={() => setInput("")}
+        />
+      ) : null}
     </div>
   );
 }

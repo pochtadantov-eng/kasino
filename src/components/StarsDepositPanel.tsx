@@ -1,10 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Backdrop, Sparks } from "@/components/HubPreviews";
+import { LimitDialog } from "@/components/LimitDialog";
+import { DEPOSIT_LIMITS } from "@/lib/limits";
 
 const PACKS = [50, 100, 250, 500, 1000];
-const MAX_STARS = 1000;
+const { min: MIN_STARS, max: MAX_STARS } = DEPOSIT_LIMITS.stars;
 const STAR = "m50 6 12.500 27.500 30 3.500-22.200 20.500 6 29.700L50 72.300 23.700 87.200l6-29.700L7.500 37l30-3.500L50 6Z";
 
 function BigStar({ className }: { className?: string }) {
@@ -35,7 +37,22 @@ export function StarsDepositPanel({
   const [pack, setPack] = useState<number | "custom">(250);
   const [custom, setCustom] = useState("");
   const amount = pack === "custom" ? Number(custom) : pack;
-  const valid = Number.isInteger(amount) && amount >= 1 && amount <= MAX_STARS;
+  const valid = Number.isInteger(amount) && amount >= MIN_STARS && amount <= MAX_STARS;
+  const over = amount > MAX_STARS;
+  const [tonPerStar, setTonPerStar] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetch("/api/rates")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (alive && data?.stars) setTonPerStar(data.stars.tonPerStar);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <div>
@@ -44,7 +61,9 @@ export function StarsDepositPanel({
         <Sparks />
         <BigStar className="wl-hero-art" />
         <b className="wl-hero-sum">{valid ? amount : "—"}</b>
-        <span className="wl-hero-sub">Telegram Stars</span>
+        <span className="wl-hero-sub">
+          {valid && tonPerStar ? `≈ ${(amount * tonPerStar).toFixed(2)} TON на баланс` : "Telegram Stars"}
+        </span>
       </div>
 
       <div className="wl-packs">
@@ -78,9 +97,9 @@ export function StarsDepositPanel({
           <input
             inputMode="numeric"
             autoFocus
-            placeholder={`от 1 до ${MAX_STARS}`}
+            placeholder={`от ${MIN_STARS} до ${MAX_STARS}`}
             value={custom}
-            onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 7))}
           />
           <span>★</span>
         </label>
@@ -90,8 +109,17 @@ export function StarsDepositPanel({
         {valid ? `Пополнить ${amount} ★` : "Введите сумму"}
       </button>
       <p className="wl-hint">
-        {live ? "Оплата в Telegram, баланс обновится сразу после подтверждения" : "Демо-пополнение Stars"}
+        {live ? "Оплата в Telegram, звёзды сразу зачислятся в TON" : "Демо-пополнение Stars"}
+        <br />
+        Курс обновляется раз в 12 часов
       </p>
+      {over ? (
+        <LimitDialog
+          max={`${MAX_STARS.toLocaleString("ru-RU")} ★`}
+          onAccept={() => setCustom(String(MAX_STARS))}
+          onDecline={() => setCustom("")}
+        />
+      ) : null}
     </div>
   );
 }

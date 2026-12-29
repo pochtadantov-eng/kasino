@@ -3,6 +3,7 @@ import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { findVerifiedStarTransaction } from "@/lib/starPayments";
+import { convertStars } from "@/lib/stars";
 
 /**
  * After Mini App openInvoice reports "paid", claim the pending invoice
@@ -82,6 +83,6 @@ export async function POST(request: Request) {
   });
   return Response.json({
     paid: true,
-    player: toSessionPlayer(player, auth.demo),
+    player: toSessionPlayer((await convertStars(row.player_id)) ?? player, auth.demo),
   });
 }

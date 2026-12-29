@@ -1,5 +1,6 @@
 import { requirePlayer } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { DEPOSIT_LIMITS } from "@/lib/limits";
 import { rateLimit } from "@/lib/rate-limit";
 import { getStarsTonRate } from "@/lib/rates";
 import { tonDepositsEnabled, tonReceiveAddress, toNano, usdtWalletOf } from "@/lib/ton";
@@ -12,8 +13,6 @@ import {
 } from "@/lib/usdt";
 import { Address } from "@ton/core";
 import { randomUUID } from "node:crypto";
-
-const LIMITS = { ton: [0.05, 100], usdt: [0.5, 300] } as const;
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
@@ -38,7 +37,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "bad_asset" }, { status: 400 });
   }
   const amount = Math.round(Number(body?.amount) * 1e6) / 1e6;
-  const [min, max] = LIMITS[asset];
+  const { min, max } = DEPOSIT_LIMITS[asset];
   if (!Number.isFinite(amount) || amount < min || amount > max) {
     return Response.json({ error: "bad_amount" }, { status: 400 });
   }
