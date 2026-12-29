@@ -32,9 +32,6 @@ export function LiveWinsRail({
       data-demo={demo || undefined}
       data-tg={inTelegram || undefined}
     >
-      {/* The gifts are random, not players' wins, so the strip is named for what it is. */}
-      <span className="live-caption">Витрина подарков</span>
-
       <div className="live-rail">
         <div
           className={`live-rail-track ${snap.animate ? "is-animating" : ""}`}
