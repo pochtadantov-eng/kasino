@@ -11,6 +11,11 @@ function envAdminIds(): Set<string> {
   );
 }
 
+/** Who hears about things that need a human, such as a withdrawal request. */
+export function adminTelegramIds(): number[] {
+  return [...envAdminIds()].map(Number).filter(Number.isSafeInteger);
+}
+
 export function isAdminTelegramId(telegramId: number | null | undefined): boolean {
   if (telegramId == null || !Number.isFinite(telegramId)) return false;
   return envAdminIds().has(String(Math.trunc(telegramId)));

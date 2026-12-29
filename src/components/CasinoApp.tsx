@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { WalletScreen } from "@/components/WalletScreen";
 import { CasesScreen } from "@/components/CasesScreen";
@@ -14,6 +15,9 @@ import { CLOSED } from "@/lib/closedGames";
 import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
+import { AccountSheet } from "@/components/AccountSheet";
+import { AdminWithdrawals, SupportNote } from "@/components/Withdrawals";
+import { formatWait, type Withdrawal } from "@/lib/withdrawTime";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { TonIcon } from "@/components/TonIcon";
 import {
@@ -985,7 +989,15 @@ function InventoryScreen({
   const [floorSource, setFloorSource] = useState<string>("");
   const [flash, setFlash] = useState("");
   const [sellBusy, setSellBusy] = useState(false);
-  const [sheet, setSheet] = useState<null | { kind: "sell" | "withdraw"; gift?: ClaimedGift }>(null);
+  const [sheet, setSheet] = useState<null | {
+    kind: "sell" | "withdraw";
+    gift?: ClaimedGift;
+    /** The filed request, once the server has accepted it. */
+    filed?: Withdrawal;
+    error?: string;
+  }>(null);
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
     function withSharpArt(list: ClaimedGift[]) {
@@ -1058,6 +1070,39 @@ function InventoryScreen({
     }
   }
 
+  async function confirmWithdraw(gift: ClaimedGift) {
+    if (withdrawBusy) return;
+    setWithdrawBusy(true);
+    try {
+      const res = await fetch("/api/gifts/withdraw", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ giftId: gift.id }),
+      });
+      const data = (await res.json()) as { withdrawal?: Withdrawal; error?: string };
+      if (!res.ok || !data.withdrawal) {
+        const error =
+          data.error === "not_withdrawable"
+            ? "Стартовый подарок вывести нельзя"
+            : data.error === "telegram_required"
+              ? "Вывод доступен только внутри Telegram"
+              : data.error === "gift_not_found"
+                ? "Подарок не найден"
+                : data.error === "rate_limited"
+                  ? "Слишком часто, подождите"
+                  : "Не удалось отправить заявку";
+        setSheet({ kind: "withdraw", gift, error });
+        return;
+      }
+      setItems(removeClaimedGift(gift.id));
+      setSheet({ kind: "withdraw", gift, filed: data.withdrawal });
+    } catch {
+      setSheet({ kind: "withdraw", gift, error: "Сеть недоступна" });
+    } finally {
+      setWithdrawBusy(false);
+    }
+  }
+
   return (
     <section className="fade-up px-4 pb-4 pt-1">
       <h2 className="section-title">Ваши подарки</h2>
@@ -1067,25 +1112,12 @@ function InventoryScreen({
         </p>
       ) : null}
 
-      <div className="inventory-tip">
-        <div className="inventory-tip-copy">
-          <p>
-            Отправьте свои подарки в <strong>@giftbackpack</strong>
-          </p>
-          <p className="inventory-tip-sub">
-            Для пополнения баланса, улучшения, крафта или PvP игр
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-tip-send"
-          onClick={() => {
-            setSheet({ kind: "withdraw" });
-          }}
-        >
-          Отправить
-        </button>
-      </div>
+      <button type="button" className="account-btn" onClick={() => setAccountOpen(true)}>
+        Ваша информация
+        <span aria-hidden>›</span>
+      </button>
+
+      {accountOpen ? <AccountSheet onClose={() => setAccountOpen(false)} /> : null}
 
       {adminOpen && isAdmin ? (
         <AdminPanel
@@ -1152,7 +1184,7 @@ function InventoryScreen({
         </div>
       ) : null}
 
-      {sheet?.kind === "sell" && sheet.gift ? (
+      {sheet?.kind === "sell" && sheet.gift ? createPortal(
         <div className="inv-sheet-backdrop" onClick={() => setSheet(null)}>
           <div
             className="inv-sheet"
@@ -1189,10 +1221,11 @@ function InventoryScreen({
               Отмена
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
 
-      {sheet?.kind === "withdraw" ? (
+      {sheet?.kind === "withdraw" && sheet.gift ? createPortal(
         <div className="inv-modal-backdrop" onClick={() => setSheet(null)}>
           <div
             className="inv-modal"
@@ -1210,26 +1243,32 @@ function InventoryScreen({
               ×
             </button>
             <h3 id="inv-withdraw-title" className="inv-modal-title">
-              Вывести подарок
+              {sheet.filed ? "Заявка принята" : "Вывести подарок"}
             </h3>
             <p className="inv-modal-text">
-              {sheet.gift ? (
+              {sheet.gift.name} #{sheet.gift.nftId}
+              <br />
+              {sheet.filed ? (
                 <>
-                  {sheet.gift.name} #{sheet.gift.nftId}
-                  <br />
+                  Ожидайте: <strong>{formatWait(sheet.filed.minutesLeft)}</strong>
                 </>
-              ) : null}
-              Отправьте NFT в <strong>@giftbackpack</strong>
+              ) : (
+                "Подарок отправим вам в Telegram"
+              )}
             </p>
+            {sheet.filed ? <SupportNote /> : null}
+            {sheet.error ? <p className="wd-error">{sheet.error}</p> : null}
             <div className="inv-modal-actions">
-              <a
-                className="btn gift-btn gift-btn-withdraw w-full"
-                href="https://t.me/giftbackpack"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Отправить на вывод
-              </a>
+              {sheet.filed ? null : (
+                <button
+                  type="button"
+                  className="btn gift-btn gift-btn-withdraw w-full"
+                  disabled={withdrawBusy}
+                  onClick={() => void confirmWithdraw(sheet.gift!)}
+                >
+                  {withdrawBusy ? "Отправляем…" : "Отправить на вывод"}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-soft w-full py-2.5"
@@ -1239,7 +1278,8 @@ function InventoryScreen({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </section>
   );
@@ -1450,6 +1490,8 @@ function AdminPanel({
           </div>
         </div>
       </div>
+
+      <AdminWithdrawals />
 
       <div className="admin-user-list mt-3">
         {users.length === 0 && !loading ? (
