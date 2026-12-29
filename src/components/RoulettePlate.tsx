@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
+
 import { useEffect, useRef, useState } from "react";
 
 const BALL_RADIUS = 11;
@@ -77,25 +79,17 @@ export function RoulettePlate({ onOpen }: { onOpen: () => void }) {
   }, []);
 
   return (
-    <button type="button" className="preview-card fi" onClick={onOpen}>
-      <div className="plate-head">
-        <span className="badge">PVP</span>
-        <span className="plate-title">РУЛЕТКА</span>
-        <span className="plate-note">Огонь или холод</span>
-      </div>
-      <div ref={fieldRef} className={`fi-field${winner ? ` is-${winner}` : ""}`} aria-hidden>
-        <div className="fi-zone fi-fire" style={{ width: `${fireShare}%` }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/art/fire.png" alt="" />
-          <b>{fireShare}%</b>
-          <span>ОГОНЬ</span>
-        </div>
-        <div className="fi-zone fi-ice" style={{ width: `${100 - fireShare}%` }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/art/snowflake.png" alt="" />
-          <b>{100 - fireShare}%</b>
-          <span>ХОЛОД</span>
-        </div>
+    <button
+      type="button"
+      className={`preview-card banner fi${winner ? ` is-${winner}` : ""}`}
+      onClick={onOpen}
+    >
+      <div ref={fieldRef} className="fi-field" aria-hidden>
+        <div className="fi-zone fi-fire" style={{ width: `${fireShare}%` }} />
+        <div className="fi-zone fi-ice" style={{ width: `${100 - fireShare}%` }} />
+        <img className="fi-art fi-art-fire" src="/art/fire.png" alt="" />
+        <img className="fi-art fi-art-ice" src="/art/snowflake.png" alt="" />
+        <span className="fi-vs">VS</span>
         <div className="fi-balls">
           {[...GHOSTS, 0].map((ghost, i) => (
             <span
@@ -109,6 +103,20 @@ export function RoulettePlate({ onOpen }: { onOpen: () => void }) {
           ))}
         </div>
       </div>
+      <span className="banner-badge is-fire">ОГОНЬ {fireShare}%</span>
+      <span className="banner-badge is-ice">ХОЛОД {100 - fireShare}%</span>
+      <span className="banner-title">
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path
+            d="M4 4l12 12M20 4L8 16M13.5 19.5l6-6M4.5 13.5l6 6M17 17l3.5 3.5M7 17l-3.5 3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+        </svg>
+        РУЛЕТКА
+      </span>
     </button>
   );
 }
