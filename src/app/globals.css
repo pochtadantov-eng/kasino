@@ -1227,94 +1227,91 @@ body {
 
 .hub-card {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
   width: 76px;
-  height: 112px;
-  padding: 8px 6px;
+  height: 116px;
+  overflow: hidden;
   border-radius: 16px;
   border: 2px solid rgba(255, 255, 255, 0.35);
   box-shadow: 0 10px 18px rgba(0, 0, 0, 0.35);
-  font-size: 12px;
+  --cx: 50%;
+  --cy: 46px;
+  background: radial-gradient(circle at var(--cx) var(--cy), var(--in), var(--out) 76%);
+  /* the whole banner is the button: a mine must not swallow the tap */
+  pointer-events: none;
   animation: hub-float 3s ease-in-out infinite;
 }
 
-.hub-card > svg,
-.hub-card > img {
-  width: 64px;
-  height: 64px;
+/* the tile's own scene, at its own size, shrunk to the card */
+.hub-scene {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: var(--cy);
+  width: var(--w);
+  height: var(--w);
+  transform: translate(-50%, -50%) scale(var(--s));
 }
+.hub-card .gp-upg-pct { left: 0; font-size: 22px; }
+
+.hub-card > b {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.hub-card .closed-mark.is-compact { left: 4px; right: auto; top: 4px; width: 22px; height: 22px; font-size: 11px; }
+
+.hub-up > b { translate: -6px 0; }
 
 .hub-up {
-  right: 128px;
-  top: 16px;
-  rotate: -9deg;
-  background: linear-gradient(160deg, #46e07a, #0f7a38);
+  right: 134px;
+  top: 12px;
+  rotate: -7deg;
+  --in: #6df0a0;
+  --out: #0b6a3c;
+  --w: 160px;
+  --s: 0.44;
 }
-
-.hub-up b { translate: -6px 0; }
 
 .hub-cases {
   right: 58px;
-  top: 32px;
+  top: 21px;
   z-index: 1;
   rotate: 3deg;
-  background: linear-gradient(160deg, #ffc13d, #e0561a);
+  --in: #ffd36b;
+  --out: #c45a0c;
+  --w: 130px;
+  --s: 0.64;
   animation-delay: -1s;
 }
 
 .hub-mines {
-  right: -4px;
-  top: 20px;
+  right: -8px;
+  top: 14px;
   z-index: 2;
   rotate: 12deg;
-  background: linear-gradient(160deg, #49a0ff, #1c46c4);
+  --in: #58cdff;
+  --out: #1747bd;
+  --w: 126px;
+  --s: 0.53;
   animation-delay: -2s;
-}
-
-.hub-gift {
-  transform-origin: 50% 90%;
-  animation: hub-shake 2.8s ease-in-out infinite;
-}
-
-.hub-needle {
-  transform-origin: 40px 40px;
-  animation: hub-needle 3.6s cubic-bezier(0.15, 0.7, 0.1, 1) infinite;
-}
-
-.hub-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-  width: 68px;
-  margin-bottom: 2px;
-}
-
-.hub-grid i {
-  aspect-ratio: 1;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 -3px 0 rgba(20, 50, 130, 0.25);
-}
-
-.hub-grid img {
-  width: 100%;
-  height: 100%;
-  animation: hub-reveal 3.4s ease infinite both;
 }
 
 @media (max-width: 374px) {
   .banner-title { font-size: 20px; }
-  .hub-card { width: 68px; }
-  .hub-up { right: 100px; }
-  .hub-cases { right: 48px; }
-  .hub-mines { right: -8px; }
-  .hub-card > svg,
-  .hub-card > img { width: 54px; height: 54px; }
-  .hub-grid { width: 56px; }
+  /* two lines, so the tiles keep clear of the name */
+  .preview-card.hub .banner-title { width: 92px; white-space: normal; line-height: 1.05; }
+  .hub-card { width: 66px; --cy: 44px; }
+  .hub-card > b { font-size: 9.5px; }
+  .hub-up { right: 118px; --s: 0.36; }
+  .hub-cases { right: 54px; --s: 0.52; }
+  .hub-mines { right: -8px; --s: 0.44; }
 }
 
 @keyframes rk-streak {
@@ -1336,25 +1333,6 @@ body {
 @keyframes hub-float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-5px); }
-}
-
-@keyframes hub-needle {
-  0% { transform: rotate(0deg); }
-  70%, 100% { transform: rotate(1130deg); }
-}
-
-@keyframes hub-shake {
-  0%, 45%, 100% { transform: rotate(0) scale(1); }
-  52% { transform: rotate(-9deg) scale(1.06); }
-  60% { transform: rotate(8deg) scale(1.1); }
-  68% { transform: rotate(-5deg) scale(1.08); }
-  78% { transform: rotate(0) scale(1); }
-}
-
-@keyframes hub-reveal {
-  0%, 8% { opacity: 0; transform: scale(0.3); }
-  18%, 82% { opacity: 1; transform: scale(1); }
-  94%, 100% { opacity: 0; transform: scale(0.6); }
 }
 
 .inventory-avatar {

@@ -1,6 +1,36 @@
 /* eslint-disable @next/next/no-img-element */
 
-const GEM_CELLS = new Set([2, 4, 6]);
+import type { ReactNode } from "react";
+import { ClosedMark } from "@/components/ClosedMark";
+import { Backdrop, CasesScene, MinesScene, UpgradeScene } from "@/components/HubPreviews";
+import { CLOSED } from "@/lib/closedGames";
+
+/** The mines demo reports a blast; a card this small has nothing to do with it. */
+const ignore = () => {};
+
+/** A small copy of a Play Hub tile: the same colours, pattern and moving scene. */
+function MiniTile({
+  className,
+  symbol,
+  title,
+  closed = false,
+  children,
+}: {
+  className: string;
+  symbol: Parameters<typeof Backdrop>[0]["symbol"];
+  title: string;
+  closed?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className={`hub-card ${className}`} aria-hidden>
+      <Backdrop symbol={symbol} />
+      <span className="hub-scene">{children}</span>
+      <b>{title}</b>
+      {closed ? <ClosedMark compact /> : null}
+    </span>
+  );
+}
 
 export function PlayHubPlate({ onOpen }: { onOpen: () => void }) {
   return (
@@ -16,31 +46,15 @@ export function PlayHubPlate({ onOpen }: { onOpen: () => void }) {
         PLAY HUB
       </span>
 
-      <span className="hub-card hub-up" aria-hidden>
-        <svg viewBox="0 0 80 80">
-          <circle cx="40" cy="40" r="30" fill="rgba(0,0,0,0.2)" stroke="rgba(255,255,255,0.3)" strokeWidth="7" />
-          <circle cx="40" cy="40" r="30" fill="none" stroke="#fff" strokeWidth="7" strokeDasharray="53 188.5" transform="rotate(-90 40 40)" />
-          <path className="hub-needle" d="M40 2 L47 18 L33 18 Z" fill="#ffe259" />
-          <text x="40" y="46" textAnchor="middle" fontSize="16" fontWeight="900" fill="#fff">28%</text>
-        </svg>
-        <b>Апгрейд</b>
-      </span>
-
-      <span className="hub-card hub-cases" aria-hidden>
-        <img src="/art/gift.png" alt="" className="hub-gift" />
-        <b>Кейсы</b>
-      </span>
-
-      <span className="hub-card hub-mines" aria-hidden>
-        <span className="hub-grid">
-          {Array.from({ length: 9 }, (_, i) => (
-            <i key={i}>
-              {GEM_CELLS.has(i) ? <img src="/art/gem.png" alt="" style={{ animationDelay: `${i * 0.22}s` }} /> : null}
-            </i>
-          ))}
-        </span>
-        <b>Мины</b>
-      </span>
+      <MiniTile className="hub-up" symbol="up" title="Улучшение">
+        <UpgradeScene />
+      </MiniTile>
+      <MiniTile className="hub-cases" symbol="gift" title="Cases">
+        <CasesScene />
+      </MiniTile>
+      <MiniTile className="hub-mines" symbol="gem" title="Mines" closed={CLOSED.dice}>
+        <MinesScene onCrack={ignore} />
+      </MiniTile>
     </button>
   );
 }
