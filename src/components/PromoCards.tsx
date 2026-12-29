@@ -1,5 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 
+import { GiftSticker } from "@/components/GiftSticker";
+
 const SPARKS = [
   { left: "14%", top: "34%", delay: "0s" },
   { left: "82%", top: "28%", delay: "-0.7s" },
@@ -7,26 +9,12 @@ const SPARKS = [
   { left: "20%", top: "80%", delay: "-1.9s" },
 ];
 
-const BONUS_ART = [
-  { src: "/art/crown.png", className: "is-back-left" },
-  { src: "/art/coin.png", className: "is-back-right" },
-  { src: "/art/ring.png", className: "is-main" },
-];
-
-const CASE_ART = [
-  { src: "/art/lollipop.png", className: "is-back-left" },
-  { src: "/art/bear.png", className: "is-back-right" },
-  { src: "/art/gift.png", className: "is-main" },
-];
-
-function Stage({ art, title }: { art: typeof BONUS_ART; title: React.ReactNode }) {
+function Stage({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <span className="drop-stage" aria-hidden>
       <span className="drop-rays" />
       <span className="drop-title">{title}</span>
-      {art.map((item, i) => (
-        <img key={item.src} src={item.src} alt="" className={`drop-art ${item.className}`} style={{ animationDelay: `${-i * 0.9}s` }} />
-      ))}
+      {children}
       {SPARKS.map((spark) => (
         <i key={spark.delay} className="drop-spark" style={{ left: spark.left, top: spark.top, animationDelay: spark.delay }} />
       ))}
@@ -38,7 +26,11 @@ export function PromoCards({ onOpenCases }: { onOpenCases: () => void }) {
   return (
     <div className="promo-grid">
       <div className="drop is-gold">
-        <Stage art={BONUS_ART} title={<>FREE<em>24</em></>} />
+        <Stage title={<>FREE<em>24</em></>}>
+          <GiftSticker kind="ring" fallback="/art/ring.png" className="drop-art is-left" />
+          <img src="/art/nail-bracelet.png" alt="" className="drop-art is-main" />
+          <GiftSticker kind="diamond" fallback="/art/gem.png" className="drop-art is-right" />
+        </Stage>
         <span className="drop-foot">
           <span>
             <b>Бонус дня</b>
@@ -51,10 +43,14 @@ export function PromoCards({ onOpenCases }: { onOpenCases: () => void }) {
       </div>
 
       <button type="button" className="drop is-violet" onClick={onOpenCases}>
-        <Stage art={CASE_ART} title="GIFTS" />
+        <Stage title="КЕЙСЫ">
+          <img src="/art/durov-cap-a.png" alt="" className="drop-art is-left" />
+          <img src="/art/plush-pepe.png" alt="" className="drop-art is-main" />
+          <img src="/art/durov-cap-b.png" alt="" className="drop-art is-right" />
+        </Stage>
         <span className="drop-foot">
           <span>
-            <b>Кейсы</b>
+            <b>Подарки</b>
             <small>от 1 TON</small>
           </span>
           <span className="drop-btn">Открыть</span>
