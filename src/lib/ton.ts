@@ -1,5 +1,19 @@
+import { Address } from "@ton/core";
+
+/**
+ * Mainnet wallet that receives deposits, in non-bounceable form so a transfer
+ * stays even if the wallet contract is not deployed yet. Empty when the env
+ * value is missing, mistyped (checksum) or a testnet address.
+ */
 export function tonReceiveAddress(): string {
-  return process.env.TON_RECEIVE_ADDRESS?.trim() ?? "";
+  const raw = process.env.TON_RECEIVE_ADDRESS?.trim() ?? "";
+  if (!raw) return "";
+  try {
+    if (Address.isFriendly(raw) && Address.parseFriendly(raw).isTestOnly) return "";
+    return Address.parse(raw).toString({ bounceable: false, urlSafe: true });
+  } catch {
+    return "";
+  }
 }
 
 export function tonDepositsEnabled(): boolean {
@@ -11,73 +25,64 @@ export function toNano(amount: number): string {
   return String(BigInt(Math.round(amount * 1e9)));
 }
 
+/** Nanotons → TON, rounded down to the 6 decimals the balance stores. */
 export function fromNano(nanotons: string | number | bigint): number {
-  return Number(BigInt(nanotons)) / 1e9;
+  return Number(BigInt(nanotons) / BigInt(1000)) / 1e6;
 }
 
 type ToncenterTx = {
   transaction_id?: { hash?: string };
-  in_msg?: {
-    source?: string;
-    destination?: string;
-    value?: string;
-    message?: string;
-    msg_data?: { text?: string; body?: string };
-  };
+  in_msg?: { source?: string; value?: string; message?: string };
+  out_msgs?: unknown[];
 };
 
+export type TonTransfer = { txHash: string; from: string; amount: number; memo: string };
+
 /**
- * Verify an incoming payment to our receive address via Toncenter.
- * Memo must match exactly (kasino:{id}); optional txHash must match when given.
+ * Incoming transfers that stayed on the receive wallet. A transaction with
+ * outgoing messages is skipped: that is what a bounced (returned) transfer
+ * looks like.
  */
-export async function findIncomingTonPayment(input: {
-  memo: string;
-  minAmountTon: number;
-  txHash?: string;
-}): Promise<{ ok: true; txHash: string; from: string; amount: number } | { ok: false; reason: string }> {
+export function parseTonTransfers(transactions: ToncenterTx[]): TonTransfer[] {
+  const transfers: TonTransfer[] = [];
+  for (const tx of transactions) {
+    const txHash = tx.transaction_id?.hash;
+    const msg = tx.in_msg;
+    if (!txHash || !msg?.source || !msg.value) continue;
+    if (!Array.isArray(tx.out_msgs) || tx.out_msgs.length > 0) continue;
+    const memo = msg.message?.trim() ?? "";
+    const amount = fromNano(msg.value);
+    if (memo && amount > 0) transfers.push({ txHash, from: msg.source, amount, memo });
+  }
+  return transfers;
+}
+
+/** Toncenter allows about one request per second without a key. */
+let recent: { at: number; address: string; transfers: TonTransfer[] } | null = null;
+
+/** Latest transfers to the receive wallet, or null when Toncenter can't answer. */
+export async function recentTonTransfers(): Promise<TonTransfer[] | null> {
   const address = tonReceiveAddress();
-  if (!address) return { ok: false, reason: "receive_address_missing" };
+  if (!address) return null;
+  if (recent && recent.address === address && Date.now() - recent.at < 2000) return recent.transfers;
 
   const url = new URL("https://toncenter.com/api/v2/getTransactions");
   url.searchParams.set("address", address);
-  url.searchParams.set("limit", "40");
+  url.searchParams.set("limit", "100");
+  const apiKey = process.env.TONCENTER_API_KEY?.trim();
 
-  const res = await fetch(url.toString(), {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) return { ok: false, reason: "toncenter_unavailable" };
-  const data = (await res.json()) as {
-    ok?: boolean;
-    result?: ToncenterTx[];
-  };
-  if (!data.ok || !Array.isArray(data.result)) {
-    return { ok: false, reason: "toncenter_bad_response" };
+  try {
+    const res = await fetch(url.toString(), {
+      headers: { accept: "application/json", ...(apiKey ? { "x-api-key": apiKey } : {}) },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; result?: ToncenterTx[] };
+    if (!data.ok || !Array.isArray(data.result)) return null;
+    recent = { at: Date.now(), address, transfers: parseTonTransfers(data.result) };
+    return recent.transfers;
+  } catch {
+    return null;
   }
-
-  const want = input.memo.trim();
-  const wantHash = input.txHash?.trim() || "";
-
-  for (const tx of data.result) {
-    const hash = tx.transaction_id?.hash;
-    if (!hash) continue;
-    if (wantHash && hash !== wantHash) continue;
-
-    const msg = tx.in_msg;
-    if (!msg) continue;
-
-    const text = (msg.message || msg.msg_data?.text || "").trim();
-    if (text !== want) continue;
-
-    const amount = fromNano(msg.value || "0");
-    if (amount + 1e-9 < input.minAmountTon) continue;
-
-    return {
-      ok: true,
-      txHash: hash,
-      from: msg.source || "",
-      amount,
-    };
-  }
-  return { ok: false, reason: "tx_not_found" };
 }

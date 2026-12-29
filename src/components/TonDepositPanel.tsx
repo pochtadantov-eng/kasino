@@ -100,15 +100,15 @@ export function TonDepositPanel({
           body: JSON.stringify({ depositId: intent.depositId }),
         });
         const data = await conf.json();
-        if (data.credited || data.alreadyCredited) {
+        if (data.credited) {
           onCredited(data.player);
-          onStatus(`Зачислено ${amount} TON`);
+          onStatus(`Зачислено ${data.amount} TON`);
           credited = true;
           break;
         }
       }
       if (!credited) {
-        onStatus("Перевод отправлен. Баланс обновится после подтверждения в сети.");
+        onStatus("Перевод отправлен. Как только сеть подтвердит, TON зачислятся — можно закрыть и открыть приложение.");
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Отмена";
