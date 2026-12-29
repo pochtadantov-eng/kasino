@@ -26,6 +26,8 @@ let animate = false;
 let busy = false;
 let started = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** The next gift, loading while the current pause runs. */
+let upcoming: Promise<LiveWin> | null = null;
 let snapshot: LiveFeedSnapshot = { wins, shift, animate };
 const listeners = new Set<Listener>();
 
@@ -50,7 +52,8 @@ async function pushOne() {
     return;
   }
 
-  const win = await createReadyLiveWin();
+  const win = await (upcoming ?? createReadyLiveWin());
+  upcoming = null;
   busy = true;
   animate = false;
   shift = -STEP_PX;
@@ -69,7 +72,9 @@ async function pushOne() {
     busy = false;
   }, 220);
 
-  schedule(400 + Math.random() * 300);
+  // A new gift every 5–9 seconds.
+  upcoming = createReadyLiveWin();
+  schedule(5000 + Math.random() * 4000);
 }
 
 export function getLiveFeedSnapshot(): LiveFeedSnapshot {
