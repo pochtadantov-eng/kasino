@@ -426,6 +426,25 @@ export function CasinoApp() {
     return false;
   }
 
+  // A transfer can confirm after the payment screen is gone (or the wallet app
+  // reloaded the mini app), so pending deposits are re-checked on open and return.
+  const tonPlayerId = payments?.tonConnect ? player?.id : undefined;
+  useEffect(() => {
+    if (!tonPlayerId) return;
+    const sync = async () => {
+      if (document.visibilityState !== "visible") return;
+      const res = await fetch("/api/wallet/ton/sync", { method: "POST" }).catch(() => null);
+      const data = res?.ok ? await res.json() : null;
+      if (data?.player) {
+        setPlayer(data.player);
+        setStatus(`Зачислено ${data.credited} TON`);
+      }
+    };
+    void sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [tonPlayerId]);
+
   async function deposit(amount: number) {
     if (!player) return;
     if (currency === "ton" && payments?.tonConnect) {
