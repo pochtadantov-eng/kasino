@@ -1,10 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import Particles, { ParticlesProvider } from "@tsparticles/react";
-import { loadSlim } from "@tsparticles/slim";
-import type { Engine, ISourceOptions } from "@tsparticles/engine";
 import {
   GIFT_COLLECTIONS,
   giftImageUrl,
@@ -23,10 +20,6 @@ type OfferGift = {
   thumbUrl: string;
   tier: GiftTier;
 };
-
-async function initParticles(engine: Engine): Promise<void> {
-  await loadSlim(engine);
-}
 
 function pickGift(tier: GiftTier): OfferGift {
   const pool = GIFT_COLLECTIONS.filter((c) => c.tier === tier);
@@ -62,70 +55,44 @@ function cubic(t: number, p0: number, p1: number, p2: number, p3: number) {
 
 function pathPose(t: number) {
   const c = Math.max(0, Math.min(1, t));
-  const x = cubic(c, 0.06, 0.28, 0.55, 0.78);
-  const y = cubic(c, 0.1, 0.14, 0.42, 0.86);
+  const x = cubic(c, 0.17, 0.34, 0.56, 0.78);
+  const y = cubic(c, 0.17, 0.2, 0.44, 0.82);
   const dt = 0.015;
   const n = Math.min(1, c + dt);
-  const nx = cubic(n, 0.06, 0.28, 0.55, 0.78);
-  const ny = cubic(n, 0.1, 0.14, 0.42, 0.86);
+  const nx = cubic(n, 0.17, 0.34, 0.56, 0.78);
+  const ny = cubic(n, 0.17, 0.2, 0.44, 0.82);
   const dx = nx - x;
   const dy = ny - y || 1e-4;
-  const angleFromVertical = (Math.atan2(dx, dy) * 180) / Math.PI;
+  const angle = (Math.atan2(dx * 343, dy * 220) * 180) / Math.PI;
   return {
     x: x * 100,
     y: y * 100,
-    angle: angleFromVertical - 12,
+    angle,
   };
 }
 
-const TRAIL_D = (() => {
+function trailPath(until: number) {
   const pts: string[] = [];
   for (let i = 0; i <= 32; i += 1) {
-    const t = i / 32;
-    const p = pathPose(t);
+    const p = pathPose((i / 32) * until);
     pts.push(`${i === 0 ? "M" : "L"} ${p.x.toFixed(2)} ${(100 - p.y).toFixed(2)}`);
   }
   return pts.join(" ");
-})();
-
-function makeBoomOptions(leftPct: number, topPct: number): ISourceOptions {
-  return {
-    fullScreen: { enable: false },
-    detectRetina: true,
-    fpsLimit: 60,
-    background: { color: "transparent" },
-    particles: {
-      number: { value: 0 },
-      color: { value: ["#fff6c0", "#ffd54f", "#ff8a4c", "#ff5252", "#ffffff"] },
-      shape: { type: "circle" },
-      opacity: {
-        value: 1,
-        animation: { enable: true, speed: 1.4, startValue: "max", destroy: "min" },
-      },
-      size: { value: { min: 0.8, max: 3.6 } },
-      move: {
-        enable: true,
-        gravity: { enable: true, acceleration: 8.5 },
-        speed: { min: 8, max: 18 },
-        direction: "none",
-        random: true,
-        straight: false,
-        outModes: { default: "destroy" },
-        decay: 0.06,
-      },
-      life: { duration: { value: 1.2, sync: false }, count: 1 },
-    },
-    emitters: [
-      {
-        direction: "none",
-        life: { count: 1, duration: 0.08, delay: 0 },
-        rate: { delay: 0, quantity: 48 },
-        size: { width: 0, height: 0, mode: "percent" },
-        position: { x: leftPct, y: topPct },
-      },
-    ],
-  };
 }
+
+const TRAIL_D = trailPath(1);
+
+const SPARK_COLORS = ["#fff6c0", "#ffd54f", "#ff8a4c", "#ff5252", "#ffffff"];
+const SPARKS = Array.from({ length: 36 }, (_, i) => {
+  const angle = (i / 36) * Math.PI * 2 + (i % 3) * 0.11;
+  const reach = 34 + ((i * 29) % 58);
+  return {
+    dx: Math.cos(angle) * reach,
+    dy: Math.sin(angle) * reach,
+    size: 5 + (i % 5),
+    color: SPARK_COLORS[i % SPARK_COLORS.length]!,
+  };
+});
 
 function formatMult(n: number) {
   const fixed = n.toFixed(2);
@@ -359,12 +326,6 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
   const pose = pathPose(progress);
   const wobble = Math.max(0, (mult - 2.4) * 1.2);
 
-  const trailLen = Math.max(0.08, progress);
-  const boomOptions = useMemo(
-    () => makeBoomOptions(boomPos.x, 100 - boomPos.y),
-    [boomPos.x, boomPos.y],
-  );
-
   return (
     <motion.div
       className={`preview-card rp ${tierClass(tier)}`}
@@ -393,7 +354,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
 
       <div className="rp-topbar">
         <span className="rp-badge">
-          <span className="rp-badge-dot" /> LIVE
+          <span className="rp-badge-dot" /> CRASH
         </span>
         <h3 className="rp-title">РАКЕТКА</h3>
       </div>
@@ -431,13 +392,11 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
             strokeLinecap="round"
           />
           <path
-            d={TRAIL_D}
+            d={trailPath(progress)}
             fill="none"
             stroke="url(#rp-trail-grad)"
             strokeWidth="2.4"
             strokeLinecap="round"
-            pathLength={1}
-            strokeDasharray={`${trailLen} ${Math.max(0.001, 1 - trailLen + 0.001)}`}
             style={{ filter: "drop-shadow(0 0 4px rgba(255,180,90,0.5))" }}
           />
         </svg>
@@ -445,7 +404,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
         {phase !== "gift" ? (
           <motion.div
             className="rp-ship"
-            style={{ left: `${pose.x}%`, bottom: `${pose.y}%` }}
+            style={{ left: `${pose.x}%`, bottom: `${pose.y}%`, x: "-50%", y: "50%" }}
             animate={
               phase === "boom"
                 ? { scale: [1, 1.35, 0.1], opacity: [1, 1, 0], rotate: pose.angle }
@@ -487,7 +446,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
               <motion.div
                 key={`shock-${boomKey}`}
                 className="rp-shockwave"
-                style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%` }}
+                style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%`, x: "-50%", y: "50%" }}
                 initial={{ scale: 0, opacity: 0.9 }}
                 animate={{ scale: 6, opacity: 0 }}
                 transition={{ duration: 0.7, ease: "easeOut" }}
@@ -495,22 +454,28 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
               <motion.div
                 key={`shock2-${boomKey}`}
                 className="rp-shockwave rp-shockwave-2"
-                style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%` }}
+                style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%`, x: "-50%", y: "50%" }}
                 initial={{ scale: 0, opacity: 0.6 }}
                 animate={{ scale: 9, opacity: 0 }}
                 transition={{ duration: 0.9, ease: "easeOut", delay: 0.08 }}
               />
-              <ParticlesProvider init={initParticles}>
-                <Particles
-                  key={`burst-${boomKey}`}
-                  id={`rp-boom-${boomKey}`}
-                  className="rp-particles"
-                  options={boomOptions}
-                />
-              </ParticlesProvider>
             </>
           ) : null}
         </AnimatePresence>
+
+        {phase !== "fly" ? (
+          <div key={`sparks-${boomKey}`} className="rp-sparks" style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%` }}>
+            {SPARKS.map((spark, i) => (
+              <motion.i
+                key={i}
+                style={{ width: spark.size, height: spark.size, background: spark.color, color: spark.color }}
+                initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+                animate={{ x: spark.dx, y: [0, spark.dy, spark.dy + 26], opacity: [1, 1, 0], scale: 0.45 }}
+                transition={{ duration: 1.3, ease: "easeOut" }}
+              />
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div className="rp-gift" aria-live="polite">
@@ -546,13 +511,6 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
         </AnimatePresence>
       </div>
 
-      <div className="rp-sub">
-        {phase === "fly"
-          ? "Crash · приз растёт с иксом"
-          : phase === "boom"
-            ? "Взрыв!"
-            : "Твой приз за этот заезд"}
-      </div>
     </motion.div>
   );
 }
