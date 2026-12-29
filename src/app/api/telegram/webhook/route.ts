@@ -1,6 +1,7 @@
 import { creditBalance } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { handleBotMessage, type TelegramUpdate } from "@/lib/bot";
+import { convertStars } from "@/lib/stars";
 import { findVerifiedStarTransaction } from "@/lib/starPayments";
 import {
   botToken,
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
         payerId,
         via: "webhook",
       });
+      await convertStars(invoice.player_id);
     }
     return Response.json({ ok: true });
   }

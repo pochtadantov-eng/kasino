@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Backdrop, Sparks } from "@/components/HubPreviews";
 
 const PACKS = [50, 100, 250, 500, 1000];
@@ -36,6 +36,20 @@ export function StarsDepositPanel({
   const [custom, setCustom] = useState("");
   const amount = pack === "custom" ? Number(custom) : pack;
   const valid = Number.isInteger(amount) && amount >= 1 && amount <= MAX_STARS;
+  const [tonPerStar, setTonPerStar] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetch("/api/rates")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (alive && data?.stars) setTonPerStar(data.stars.tonPerStar);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <div>
@@ -44,7 +58,9 @@ export function StarsDepositPanel({
         <Sparks />
         <BigStar className="wl-hero-art" />
         <b className="wl-hero-sum">{valid ? amount : "—"}</b>
-        <span className="wl-hero-sub">Telegram Stars</span>
+        <span className="wl-hero-sub">
+          {valid && tonPerStar ? `≈ ${(amount * tonPerStar).toFixed(2)} TON на баланс` : "Telegram Stars"}
+        </span>
       </div>
 
       <div className="wl-packs">
@@ -90,7 +106,9 @@ export function StarsDepositPanel({
         {valid ? `Пополнить ${amount} ★` : "Введите сумму"}
       </button>
       <p className="wl-hint">
-        {live ? "Оплата в Telegram, баланс обновится сразу после подтверждения" : "Демо-пополнение Stars"}
+        {live ? "Оплата в Telegram, звёзды сразу зачислятся в TON" : "Демо-пополнение Stars"}
+        <br />
+        Курс обновляется раз в 12 часов
       </p>
     </div>
   );

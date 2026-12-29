@@ -3,6 +3,7 @@ import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { parseCurrency } from "@/lib/games";
 import { rateLimit } from "@/lib/rate-limit";
+import { convertStars } from "@/lib/stars";
 import { demoBillingAllowed, starsPaymentsEnabled, telegramApi } from "@/lib/telegram";
 import { tonDepositsEnabled } from "@/lib/ton";
 import { randomUUID } from "node:crypto";
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
       sample: true,
     });
     return Response.json({
-      player: toSessionPlayer(player, auth.demo),
+      player: toSessionPlayer((await convertStars(auth.player.id)) ?? player, auth.demo),
       sample: true,
     });
   }

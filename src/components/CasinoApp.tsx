@@ -13,7 +13,7 @@ import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
-import { StarIcon, TonIcon } from "@/components/TonIcon";
+import { TonIcon } from "@/components/TonIcon";
 import {
   loadClaimedGifts,
   syncClaimedGiftsFromServer,
@@ -71,7 +71,6 @@ declare global {
   }
 }
 
-const STAKE_STARS = [1, 5, 10, 25, 50];
 const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
 
 export function CasinoApp() {
@@ -84,8 +83,8 @@ export function CasinoApp() {
   const [upgradeGift, setUpgradeGift] = useState<ClaimedGift | null>(null);
   const [caseId, setCaseId] = useState<string | null>(null);
   const [casesReturnTab, setCasesReturnTab] = useState<TabId>("home");
-  const [currency, setCurrency] = useState<Currency>("stars");
-  const [stake, setStake] = useState(5);
+  const [currency, setCurrency] = useState<Currency>("ton");
+  const [stake, setStake] = useState(0.1);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminLuck, setAdminLuck] = useState<AdminLuck>(DEFAULT_ADMIN_LUCK);
   const [pending, startTransition] = useTransition();
@@ -97,8 +96,7 @@ export function CasinoApp() {
   const [dicePick, setDicePick] = useState<"low" | "high">("high");
   const [diceRoll, setDiceRoll] = useState<number | null>(null);
   const [inTelegram, setInTelegram] = useState(false);
-
-  const stakes = currency === "stars" ? STAKE_STARS : STAKE_TON;
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +118,7 @@ export function CasinoApp() {
           tg.expand();
           tg.setHeaderColor?.("#0a0a0c");
           tg.setBackgroundColor?.("#0a0a0c");
+          if (!cancelled) setPhotoUrl(tg.initDataUnsafe?.user?.photo_url ?? null);
         }
 
         if (tg?.initData) {
@@ -151,7 +150,7 @@ export function CasinoApp() {
           const me2 = await fetch("/api/me");
           const pay = me2.ok ? await me2.json() : null;
           if (!cancelled) {
-            setPlayer(demoData.player);
+            setPlayer(pay?.player ?? demoData.player);
             setIsAdmin(Boolean(pay?.isAdmin));
             setPayments(pay?.payments ?? { stars: false, ton: true, demoMode: true });
           }
@@ -178,7 +177,6 @@ export function CasinoApp() {
   }, []);
 
   useEffect(() => {
-    setStake(currency === "stars" ? 5 : 0.1);
     setStatus("");
   }, [currency]);
 
@@ -344,7 +342,7 @@ export function CasinoApp() {
     setStatus("");
     startTransition(async () => {
       if (game === "slots") setSpinning(true);
-      const body: Record<string, unknown> = { game, currency, stake };
+      const body: Record<string, unknown> = { game, currency: "ton", stake };
       if (game === "dice") body.pick = dicePick;
       if (game === "roulette") {
         body.betType = rouletteBet === "red" || rouletteBet === "black" ? "color" : "parity";
@@ -385,18 +383,27 @@ export function CasinoApp() {
               : "зеро";
         setStatus(
           data.result.payout > 0
-            ? `${data.result.number} (${colorRu}) · +${formatAmount(data.result.payout, currency)}`
+            ? `${data.result.number} (${colorRu}) · +${formatTon(data.result.payout)} TON`
             : `${data.result.number} (${colorRu})`,
         );
       } else {
         setDiceRoll(data.result.roll);
         setStatus(
           data.result.payout > 0
-            ? `Кости ${data.result.roll} · +${formatAmount(data.result.payout, currency)}`
+            ? `Кости ${data.result.roll} · +${formatTon(data.result.payout)} TON`
             : `Кости ${data.result.roll}`,
         );
       }
     });
+  }
+
+  /** Says how much TON the Stars became; false while the balance hasn't grown yet. */
+  function showStarsCredit(updated: SessionPlayer, stars: number) {
+    const added = updated.wallet.ton - (player?.wallet.ton ?? 0);
+    if (added <= 0) return false;
+    setPlayer(updated);
+    setStatus(`Зачислено ${formatTon(added)} TON за ${stars} ★`);
+    return true;
   }
 
   async function syncStarsInvoice(invoiceId: string, amount: number) {
@@ -407,20 +414,12 @@ export function CasinoApp() {
         body: JSON.stringify({ invoiceId }),
       });
       const data = await sync.json();
-      if (data.paid || data.alreadyPaid) {
-        setPlayer(data.player);
-        setStatus(`Зачислено ${amount} ★`);
-        return true;
-      }
+      if ((data.paid || data.alreadyPaid) && showStarsCredit(data.player, amount)) return true;
       await new Promise((r) => setTimeout(r, 1200));
       const me = await fetch("/api/me");
       if (me.ok) {
         const fresh = await me.json();
-        if (fresh.player?.wallet?.stars != null && player && fresh.player.wallet.stars > player.wallet.stars) {
-          setPlayer(fresh.player);
-          setStatus(`Зачислено ${amount} ★`);
-          return true;
-        }
+        if (fresh.player && showStarsCredit(fresh.player, amount)) return true;
       }
     }
     return false;
@@ -445,31 +444,22 @@ export function CasinoApp() {
     return () => document.removeEventListener("visibilitychange", sync);
   }, [tonPlayerId]);
 
+  /** Stars top-up; TON and USDT go through the wallet panel. */
   async function deposit(amount: number) {
     if (!player) return;
-    if (currency === "ton" && payments?.tonConnect) {
-      setStatus("Для TON используйте блок подключения кошелька ниже");
-      return;
-    }
     haptic();
-    const mode =
-      currency === "stars" && payments?.stars
-        ? "stars_invoice"
-        : currency === "ton"
-          ? "ton_demo"
-          : "demo";
     const res = await fetch("/api/wallet/deposit", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ currency, amount, mode }),
+      body: JSON.stringify({
+        currency: "stars",
+        amount,
+        mode: payments?.stars ? "stars_invoice" : "demo",
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
-      setStatus(
-        data.error === "ton_deposit_unavailable" || data.error === "use_ton_connect"
-          ? "Подключите TON-кошелёк ниже"
-          : "Пополнение не удалось",
-      );
+      setStatus("Пополнение не удалось");
       return;
     }
     if (data.invoiceLink && data.invoiceId) {
@@ -480,7 +470,7 @@ export function CasinoApp() {
           if (st === "paid") {
             setStatus("Оплата прошла — зачисляем на баланс…");
             const ok = await syncStarsInvoice(data.invoiceId, amount);
-            if (!ok) setStatus("Оплата принята. Баланс обновится через несколько секунд.");
+            if (!ok) setStatus("Оплата принята. TON зачислятся через несколько секунд.");
           } else if (st === "cancelled") {
             setStatus("Оплата отменена");
           } else if (st === "failed") {
@@ -494,8 +484,7 @@ export function CasinoApp() {
       }
       return;
     }
-    setPlayer(data.player);
-    setStatus(`+${formatAmount(amount, currency)}`);
+    showStarsCredit(data.player, amount);
   }
 
   if (bootError) {
@@ -528,15 +517,18 @@ export function CasinoApp() {
           aria-label="Профиль"
           onClick={onTopbarAvatarTap}
         >
-          {initials}
+          {photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photoUrl} alt="" className="avatar-photo" onError={() => setPhotoUrl(null)} />
+          ) : (
+            initials
+          )}
           <span className="avatar-badge" />
         </button>
         <div className="balance-block">
           <div className="balance-label">Ваш баланс</div>
           <div className="balance-row">
-            <StarIcon size={18} />
-            <span>{formatStars(player.wallet.stars)}</span>
-            <TonIcon size={16} />
+            <TonIcon size={18} />
             <span className="balance-ton">{formatTon(player.wallet.ton)}</span>
           </div>
         </div>
@@ -677,32 +669,16 @@ export function CasinoApp() {
           </div>
 
           <div className="mt-4">
-            <div className="seg mb-3">
-              <button
-                type="button"
-                className={currency === "stars" ? "active" : ""}
-                onClick={() => setCurrency("stars")}
-              >
-                Stars
-              </button>
-              <button
-                type="button"
-                className={currency === "ton" ? "active" : ""}
-                onClick={() => setCurrency("ton")}
-              >
-                TON
-              </button>
-            </div>
             <p className="mb-2 text-xs uppercase tracking-[0.12em] text-[var(--muted)]">Ставка</p>
             <div className="flex flex-wrap gap-2">
-              {stakes.map((value) => (
+              {STAKE_TON.map((value) => (
                 <button
                   key={value}
                   type="button"
                   className={`btn px-3 py-2 text-sm ${stake === value ? "btn-purple" : "btn-soft"}`}
                   onClick={() => setStake(value)}
                 >
-                  {currency === "stars" ? `${value} ★` : `${value} TON`}
+                  {value} TON
                 </button>
               ))}
             </div>
@@ -1283,7 +1259,6 @@ function AdminPanel({
 }) {
   const [users, setUsers] = useState<AdminPlayerRow[]>([]);
   const [selectedId, setSelectedId] = useState(player.id);
-  const [starsInput, setStarsInput] = useState(String(Math.round(player.wallet.stars)));
   const [tonInput, setTonInput] = useState(String(player.wallet.ton));
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1342,7 +1317,6 @@ function AdminPanel({
           data.players[0];
         if (next) {
           setSelectedId(next.id);
-          setStarsInput(String(Math.round(next.stars)));
           setTonInput(String(next.ton));
         }
       }
@@ -1362,18 +1336,12 @@ function AdminPanel({
 
   function selectUser(row: AdminPlayerRow) {
     setSelectedId(row.id);
-    setStarsInput(String(Math.round(row.stars)));
     setTonInput(String(row.ton));
     setStatus("");
   }
 
   async function saveBalance() {
-    const stars = Math.round(Number(starsInput));
     const ton = Number(tonInput);
-    if (!Number.isFinite(stars) || stars < 0) {
-      setStatus("Некорректные Stars");
-      return;
-    }
     if (!Number.isFinite(ton) || ton < 0) {
       setStatus("Некорректный TON");
       return;
@@ -1384,7 +1352,7 @@ function AdminPanel({
       const res = await fetch("/api/wallet/set-balance", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerId: selectedId, stars, ton }),
+        body: JSON.stringify({ playerId: selectedId, ton }),
       });
       const data = (await res.json()) as {
         player?: SessionPlayer;
@@ -1409,9 +1377,7 @@ function AdminPanel({
             : u,
         ),
       );
-      setStatus(
-        `Сохранено: ${formatStars(data.player.wallet.stars)} ★ · ${formatTon(data.player.wallet.ton)} TON`,
-      );
+      setStatus(`Сохранено: ${formatTon(data.player.wallet.ton)} TON`);
     } catch {
       setStatus("Сеть недоступна");
     } finally {
@@ -1507,8 +1473,6 @@ function AdminPanel({
                   </span>
                 </span>
                 <span className="admin-user-bal">
-                  {formatStars(u.stars)} ★
-                  <br />
                   {formatTon(u.ton)} TON
                 </span>
               </button>
@@ -1523,15 +1487,7 @@ function AdminPanel({
             Баланс · {selected.username ? `@${selected.username}` : selected.displayName}
             {selected.id === player.id ? " (вы)" : ""}
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="exchange-field">
-              <span>Stars</span>
-              <input
-                inputMode="numeric"
-                value={starsInput}
-                onChange={(e) => setStarsInput(e.target.value)}
-              />
-            </label>
+          <div className="mt-2 grid gap-2">
             <label className="exchange-field">
               <span>TON</span>
               <input
@@ -1564,14 +1520,6 @@ function AdminPanel({
   );
 }
 
-function formatStars(n: number) {
-  return Number.isInteger(n) ? String(n) : n.toFixed(2);
-}
-
 function formatTon(n: number) {
   return n.toLocaleString("ru-RU", { maximumFractionDigits: 4 });
-}
-
-function formatAmount(n: number, currency: Currency) {
-  return currency === "stars" ? `${formatStars(n)} ★` : `${formatTon(n)} TON`;
 }
