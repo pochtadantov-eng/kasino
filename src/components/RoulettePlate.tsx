@@ -85,10 +85,14 @@ export function RoulettePlate({ onOpen }: { onOpen: () => void }) {
       </div>
       <div ref={fieldRef} className={`fi-field${winner ? ` is-${winner}` : ""}`} aria-hidden>
         <div className="fi-zone fi-fire" style={{ width: `${fireShare}%` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/art/fire.png" alt="" />
           <b>{fireShare}%</b>
           <span>ОГОНЬ</span>
         </div>
         <div className="fi-zone fi-ice" style={{ width: `${100 - fireShare}%` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/art/snowflake.png" alt="" />
           <b>{100 - fireShare}%</b>
           <span>ХОЛОД</span>
         </div>

@@ -1,6 +1,4 @@
-const MINE_CELLS = ["gem", "", "bomb", "", "gem", "", "", "", "gem"];
-const REVEAL_DELAY: Record<number, string> = { 0: "0s", 4: "0.5s", 8: "1s", 2: "1.6s" };
-
+/* eslint-disable @next/next/no-img-element */
 export function PlayHubPlate({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" className="preview-card hub" onClick={onOpen}>
@@ -22,27 +20,16 @@ export function PlayHubPlate({ onOpen }: { onOpen: () => void }) {
         </div>
         <div className="hub-tile hub-mines">
           <div className="hub-art" aria-hidden>
-            <div className="hub-cells">
-              {MINE_CELLS.map((kind, i) => (
-                <i key={i} data-kind={kind || undefined} style={{ ["--d" as string]: REVEAL_DELAY[i] }} />
-              ))}
+            <div className="hub-pair">
+              <img src="/art/bomb.png" alt="" />
+              <img src="/art/gem.png" alt="" />
             </div>
           </div>
           Мины
         </div>
         <div className="hub-tile hub-cases">
           <div className="hub-art" aria-hidden>
-            <svg viewBox="0 0 80 80">
-              <path className="hub-shine" d="M40 2 L45 24 L66 14 L52 32 L40 36 L28 32 L14 14 L35 24 Z" fill="#fff6c0" />
-              <rect x="17" y="36" width="46" height="34" rx="5" fill="#7b2ff7" />
-              <rect x="35" y="36" width="10" height="34" fill="#ffd54f" />
-              <rect x="17" y="36" width="46" height="6" fill="rgba(0,0,0,0.25)" />
-              <g className="hub-lid">
-                <rect x="13" y="26" width="54" height="13" rx="4" fill="#9b5cff" />
-                <rect x="35" y="26" width="10" height="13" fill="#ffe082" />
-                <path d="M40 26 C30 10 18 20 40 26 C62 20 50 10 40 26 Z" fill="#ffd54f" />
-              </g>
-            </svg>
+            <img src="/art/gift.png" alt="" className="hub-gift" />
           </div>
           Кейсы
         </div>
