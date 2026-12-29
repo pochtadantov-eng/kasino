@@ -32,12 +32,10 @@ export function LiveWinsRail({
       data-demo={demo || undefined}
       data-tg={inTelegram || undefined}
     >
-      <div className="live-side" aria-hidden>
-        <span className="live-dot" />
-        <span className="live-side-label">демо</span>
-      </div>
+      {/* The gifts are random, not players' wins, so the strip is named for what it is. */}
+      <span className="live-caption">Витрина подарков</span>
 
-      <div className="live-rail" aria-label="Демо-лента подарков" aria-live="polite">
+      <div className="live-rail">
         <div
           className={`live-rail-track ${snap.animate ? "is-animating" : ""}`}
           style={{ transform: `translate3d(${snap.shift}px,0,0)` }}
@@ -69,7 +67,7 @@ function LiveWinTile({ win }: { win: LiveWin }) {
   return (
     <div
       className={`live-win live-win-${win.kind}${isGift ? " live-win-gift" : ""}`}
-      title={`${win.player}: ${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
+      title={`${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
       <div className="live-win-media">
         {isGift && src ? (
