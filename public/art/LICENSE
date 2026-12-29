@@ -23,3 +23,6 @@
 plush-pepe.png, nail-bracelet.png and durov-cap-*.png are not covered by the
 licence above: they are Telegram collectible gift artwork from nft.fragment.com
 (the item layer of #77, #12, #12 and #77 of their collections).
+
+gifts/*.webp are the item layers of Telegram collectible gifts from
+nft.fragment.com, one per collection; same remark as above.

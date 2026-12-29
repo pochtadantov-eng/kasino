@@ -4,6 +4,13 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GiftLottie, GiftStill } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
+import {
+  isCaseSoundMuted,
+  playCaseResult,
+  playCaseTick,
+  setCaseSoundMuted,
+  unlockCaseSound,
+} from "@/lib/caseSound";
 import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
 import type { CaseDef, CasePrize } from "@/lib/cases";
 import { formatTon } from "@/lib/upgradeOdds";
@@ -48,15 +55,47 @@ type Tile = {
   kind: "ton" | "gift";
   value: number;
   profit: boolean;
-  imageUrl?: string;
+  slug?: string;
 };
 
-const TILE_W = 92;
+const TILE_W = 104;
 const TILE_GAP = 8;
 const STEP = TILE_W + TILE_GAP;
 const WIN_INDEX = 34;
 const STRIP_LEN = 44;
 const SPIN_MS = 5200;
+/** Time to look at the item under the marker before the result window. */
+const LANDED_MS = 900;
+
+type Rarity = "jackpot" | "rare" | "profit" | "loss";
+
+function rarity(value: number, price: number): Rarity {
+  if (value >= price * 8) return "jackpot";
+  if (value >= price * 2.5) return "rare";
+  return value > price ? "profit" : "loss";
+}
+
+/** The gift without its backdrop; falls back to the Fragment picture. */
+function GiftCut({ slug, className }: { slug: string; className?: string }) {
+  const [step, setStep] = useState(0);
+  if (step > 1) {
+    return (
+      <span className={className} aria-hidden>
+        🎁
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={step === 0 ? `/art/gifts/${slug}.webp` : giftImageUrl(slug, 12, "medium")}
+      alt=""
+      className={className}
+      decoding="async"
+      onError={() => setStep(step + 1)}
+    />
+  );
+}
 
 function pickPrize(prizes: CasePrize[]): CasePrize {
   let r = Math.random();
@@ -68,23 +107,7 @@ function pickPrize(prizes: CasePrize[]): CasePrize {
 }
 
 function tileForPrize(p: CasePrize, price: number, key: string): Tile {
-  let imageUrl: string | undefined;
-  if (p.kind === "gift" && p.slug) {
-    const c = GIFT_COLLECTIONS.find((x) => x.slug === p.slug);
-    const maxId = Math.min(c?.maxId ?? 200, 200);
-    imageUrl = giftImageUrl(
-      p.slug,
-      1 + Math.floor(Math.random() * maxId),
-      "medium",
-    );
-  }
-  return {
-    key,
-    kind: p.kind,
-    value: p.value,
-    profit: p.value > price,
-    imageUrl,
-  };
+  return { key, kind: p.kind, value: p.value, profit: p.value > price, slug: p.slug };
 }
 
 function buildStrip(c: ApiCase, winner: OpenPrize | null): Tile[] {
@@ -96,9 +119,7 @@ function buildStrip(c: ApiCase, winner: OpenPrize | null): Tile[] {
         kind: winner.kind,
         value: winner.value,
         profit: winner.profit,
-        imageUrl: winner.gift?.imageUrl
-          ? sharpenGiftUrl(winner.gift.imageUrl, "medium")
-          : undefined,
+        slug: winner.gift?.slug,
       });
     } else {
       tiles.push(tileForPrize(pickPrize(c.prizes), c.price, `t-${i}`));
@@ -114,49 +135,35 @@ function pct(n: number): string {
   return `${v.toFixed(2)}%`;
 }
 
-function CaseArt({ slug, className }: { slug: string; className?: string }) {
-  const [ok, setOk] = useState(true);
-  if (!ok) {
-    return (
-      <span className={className} aria-hidden>
-        🎁
-      </span>
-    );
-  }
+function PrizeTile({ tile, price, landed }: { tile: Tile; price: number; landed: boolean }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={giftImageUrl(slug, 12, "large")}
-      alt=""
-      className={className}
-      loading="lazy"
-      decoding="async"
-      onError={() => setOk(false)}
-    />
-  );
-}
-
-function PrizeTile({ tile }: { tile: Tile }) {
-  const [broken, setBroken] = useState(false);
-  return (
-    <div className={`case-tile${tile.profit ? " is-profit" : " is-loss"}`}>
-      {tile.kind === "gift" && tile.imageUrl && !broken ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={tile.imageUrl}
-          alt=""
-          className="case-tile-img"
-          width={64}
-          height={64}
-          onError={() => setBroken(true)}
-        />
+    <div className={`case-tile is-${rarity(tile.value, price)}${landed ? " is-landed" : ""}`}>
+      {tile.kind === "gift" && tile.slug ? (
+        <GiftCut slug={tile.slug} className="case-tile-img" />
       ) : (
         <span className="case-tile-ton">
-          <TonIcon size={34} />
+          <TonIcon size={46} />
         </span>
       )}
       <span className="case-tile-val">{formatTon(tile.value)}</span>
     </div>
+  );
+}
+
+/** Big picture of the case: its cover gift with its two most valuable other gifts. */
+function CaseHero({ c }: { c: ApiCase }) {
+  const sides = [...c.prizes]
+    .sort((a, b) => b.value - a.value)
+    .filter((p) => p.kind === "gift" && p.slug && p.slug !== c.coverSlug)
+    .slice(0, 2);
+  return (
+    <span className="case-hero" aria-hidden>
+      <span className="case-rays" />
+      {sides.map((p, i) => (
+        <GiftCut key={p.id} slug={p.slug!} className={`case-hero-side is-${i === 0 ? "left" : "right"}`} />
+      ))}
+      <GiftCut slug={c.coverSlug} className="case-hero-main" />
+    </span>
   );
 }
 
@@ -187,6 +194,14 @@ export function CasesScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [landed, setLanded] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  useEffect(() => setMuted(isCaseSoundMuted()), []);
+
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const tickFrame = useRef<number | null>(null);
+  const revealTimer = useRef<number | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const pendingPlayer = useRef<SessionPlayer | null>(null);
@@ -229,6 +244,8 @@ export function CasesScreen({
   useEffect(() => {
     return () => {
       if (finishTimer.current) window.clearTimeout(finishTimer.current);
+      if (revealTimer.current) window.clearTimeout(revealTimer.current);
+      if (tickFrame.current) window.cancelAnimationFrame(tickFrame.current);
       if (pendingPlayer.current) {
         onPlayerUpdateRef.current(pendingPlayer.current);
         pendingPlayer.current = null;
@@ -255,6 +272,7 @@ export function CasesScreen({
 
   function selectCase(c: ApiCase) {
     if (busy) return;
+    setLanded(false);
     onSelect(c.id);
     setError("");
     setOutcome(null);
@@ -262,21 +280,53 @@ export function CasesScreen({
     window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
   }
 
+  function stopTicking() {
+    if (tickFrame.current) window.cancelAnimationFrame(tickFrame.current);
+    tickFrame.current = null;
+  }
+
+  /** Clicks once per item that passes the marker, read from the live CSS transform. */
+  function startTicking() {
+    stopTicking();
+    let last = -1;
+    const step = () => {
+      const track = trackRef.current;
+      const viewport = viewportRef.current;
+      if (track && viewport) {
+        const x = -new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
+        const index = Math.floor((x + viewport.clientWidth / 2) / STEP);
+        if (last >= 0 && index !== last && !isCaseSoundMuted()) {
+          playCaseTick();
+          window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
+        }
+        last = index;
+      }
+      tickFrame.current = window.requestAnimationFrame(step);
+    };
+    tickFrame.current = window.requestAnimationFrame(step);
+  }
+
   function finishSpin() {
     if (finishTimer.current) {
       window.clearTimeout(finishTimer.current);
       finishTimer.current = null;
     }
+    // Both the transition end and the fallback timer land here; only the first counts.
+    const result = pendingOutcome.current;
+    if (!result) return;
+    pendingOutcome.current = null;
+    stopTicking();
+    setLanded(true);
+    if (!isCaseSoundMuted()) playCaseResult(result.prize.profit);
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("medium");
     if (pendingPlayer.current) {
       onPlayerUpdateRef.current(pendingPlayer.current);
       pendingPlayer.current = null;
     }
-    if (pendingOutcome.current) {
-      setOutcome(pendingOutcome.current);
-      pendingOutcome.current = null;
-    }
-    setBusy(false);
-    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
+    revealTimer.current = window.setTimeout(() => {
+      setOutcome(result);
+      setBusy(false);
+    }, LANDED_MS);
   }
 
   async function openCase() {
@@ -287,7 +337,9 @@ export function CasesScreen({
     }
     setError("");
     setOutcome(null);
+    setLanded(false);
     setBusy(true);
+    unlockCaseSound();
     try {
       const res = await fetch("/api/cases/open", {
         method: "POST",
@@ -347,6 +399,7 @@ export function CasesScreen({
         window.requestAnimationFrame(() => {
           setAnimate(true);
           setShift(-target);
+          startTicking();
         });
       });
       finishTimer.current = window.setTimeout(finishSpin, SPIN_MS + 500);
@@ -358,6 +411,7 @@ export function CasesScreen({
 
   function closeOutcome() {
     setOutcome(null);
+    setLanded(false);
     if (selected) showIdleStrip(selected);
   }
 
@@ -390,20 +444,21 @@ export function CasesScreen({
           </p>
         ) : (
           <div className="cases-grid">
-            {cases.map((c) => (
+            {cases.map((c, i) => (
               <button
                 key={c.id}
                 type="button"
-                className="case-card"
+                className={`case-card${i === cases.length - 1 && cases.length % 2 ? " is-wide" : ""}`}
                 style={{ ["--case-accent" as string]: c.accent }}
                 onClick={() => selectCase(c)}
               >
-                <CaseArt slug={c.coverSlug} className="case-card-art" />
+                <span className="case-card-top">до {formatTon(Math.max(...c.prizes.map((p) => p.value)))} TON</span>
+                <CaseHero c={c} />
                 <span className="case-card-name">{c.name}</span>
+                <span className="case-card-meta">шанс плюса {pct(c.winChance)}</span>
                 <span className="case-card-price">
                   <TonIcon size={16} /> {formatTon(c.price)} TON
                 </span>
-                <span className="case-card-meta">плюс {pct(c.winChance)}</span>
               </button>
             ))}
           </div>
@@ -419,15 +474,26 @@ export function CasesScreen({
       className="fade-up px-4 pb-4 pt-1"
       style={{ ["--case-accent" as string]: selected.accent }}
     >
-      <div className="case-head">
-        <h2 className="section-title" style={{ margin: 0 }}>
-          {selected.name}
-        </h2>
-        <span className="case-head-price">
-          <TonIcon size={16} /> {formatTon(selected.price)} TON
-        </span>
+      <div className="case-banner">
+        <CaseHero c={selected} />
+        <button type="button" className="case-round is-back" disabled={busy} aria-label="Все кейсы" onClick={() => onSelect(null)}>
+          ‹
+        </button>
+        <button
+          type="button"
+          className="case-round is-sound"
+          aria-label={muted ? "Включить звук" : "Выключить звук"}
+          aria-pressed={!muted}
+          onClick={() => {
+            setCaseSoundMuted(!muted);
+            setMuted(!muted);
+          }}
+        >
+          {muted ? "🔇" : "🔊"}
+        </button>
+        <h2 className="case-banner-name">{selected.name}</h2>
+        <p className="case-banner-tag">{selected.tagline}</p>
       </div>
-      <p className="mb-3 text-xs text-[var(--muted)]">{selected.tagline}</p>
 
       <div
         className={`case-roll${busy ? " is-spinning" : ""}`}
@@ -435,7 +501,8 @@ export function CasesScreen({
       >
         <div className="case-marker" aria-hidden />
         <div
-          className={`case-track${animate ? " is-animating" : ""}`}
+          ref={trackRef}
+          className={`case-track${animate ? " is-animating" : ""}${landed ? " is-landed" : ""}`}
           style={{
             transform: `translate3d(${shift}px,0,0)`,
             transitionDuration: animate ? `${SPIN_MS}ms` : "0ms",
@@ -444,19 +511,25 @@ export function CasesScreen({
             if (e.target === e.currentTarget && busy) finishSpin();
           }}
         >
-          {strip.map((tile) => (
-            <PrizeTile key={tile.key} tile={tile} />
+          {strip.map((tile, i) => (
+            <PrizeTile key={tile.key} tile={tile} price={selected.price} landed={landed && i === WIN_INDEX} />
           ))}
         </div>
       </div>
 
       <button
         type="button"
-        className="btn btn-purple mt-4 w-full py-3.5 text-base"
+        className="case-open"
         disabled={busy}
         onClick={() => void openCase()}
       >
-        {busy ? "Открываем…" : `Открыть за ${formatTon(selected.price)} TON`}
+        {busy ? (
+          "Открываем…"
+        ) : (
+          <>
+            Открыть за <TonIcon size={18} /> {formatTon(selected.price)} TON
+          </>
+        )}
       </button>
       <p className="mt-2 text-center text-xs text-[var(--muted)]">
         Баланс: {formatTon(player.wallet.ton)} TON · возврат кейса ~
@@ -483,6 +556,7 @@ export function CasesScreen({
         </p>
       ) : null}
 
+      <h3 className="case-sub">Что внутри</h3>
       <ul className="case-prizes">
         {prizes.map((p) => (
           <PrizeRow key={p.id} prize={p} price={selected.price} />
@@ -589,22 +663,12 @@ export function CasesScreen({
 
 function PrizeRow({ prize, price }: { prize: CasePrize; price: number }) {
   return (
-    <li className={`case-prize${prize.value > price ? " is-profit" : ""}`}>
+    <li className={`case-prize is-${rarity(prize.value, price)}`}>
       <span className="case-prize-icon">
         {prize.kind === "gift" && prize.slug ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={giftImageUrl(prize.slug, 12, "medium")}
-            alt=""
-            width={52}
-            height={52}
-            loading="lazy"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.visibility = "hidden";
-            }}
-          />
+          <GiftCut slug={prize.slug} />
         ) : (
-          <TonIcon size={38} />
+          <TonIcon size={40} />
         )}
       </span>
       <span className="case-prize-val">{formatTon(prize.value)} TON</span>
