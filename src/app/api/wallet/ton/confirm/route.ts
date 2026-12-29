@@ -23,8 +23,8 @@ export async function POST(request: Request) {
   if (!depositId) return Response.json({ error: "depositId_required" }, { status: 400 });
 
   const find = () =>
-    sql<{ status: string; amount: string }>(
-      "select status, amount from ton_deposits where id = $1 and player_id = $2",
+    sql<{ status: string; amount: string; asset: string; asset_amount: string | null }>(
+      "select status, amount, asset, asset_amount from ton_deposits where id = $1 and player_id = $2",
       [depositId, auth.player.id],
     );
 
@@ -32,12 +32,16 @@ export async function POST(request: Request) {
   if (!deposit) return Response.json({ error: "not_found" }, { status: 404 });
 
   if (deposit.status !== "credited") {
-    const { unavailable } = await settleTonDeposits(auth.player.id);
+    const { unavailable, rateUnavailable } = await settleTonDeposits(auth.player.id);
     deposit = (await find())[0]!;
     if (deposit.status !== "credited") {
       return Response.json({
         pending: true,
-        reason: unavailable ? "toncenter_unavailable" : "tx_not_found",
+        reason: rateUnavailable
+          ? "rate_unavailable"
+          : unavailable
+            ? "toncenter_unavailable"
+            : "tx_not_found",
       });
     }
   }
@@ -46,6 +50,7 @@ export async function POST(request: Request) {
   return Response.json({
     credited: true,
     amount: Number(deposit.amount),
+    usdt: deposit.asset === "usdt" ? Number(deposit.asset_amount) : null,
     player: toSessionPlayer(player!, auth.demo),
   });
 }
