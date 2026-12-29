@@ -1,6 +1,11 @@
 "use client";
 
-import { GiftLottie, GiftStill } from "@/components/GiftLottie";
+import { GiftStill } from "@/components/GiftLottie";
+import { TonIcon } from "@/components/TonIcon";
+import { UpgradeOutcome } from "@/components/UpgradeOutcome";
+import { SourcePicker, TargetPicker, type SortOrder } from "@/components/UpgradePickers";
+import { UpgradeWheel } from "@/components/UpgradeWheel";
+import { unlockCaseSound } from "@/lib/caseSound";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   loadClaimedGifts,
@@ -25,16 +30,15 @@ import {
   presetTargetBand,
   resolveUpgradeChance,
   targetFitsPreset,
-  upgradeTargetAllowed,
   greenSector,
   type UpgradePresetDef,
 } from "@/lib/upgradeOdds";
 
 type Preset = UpgradePresetDef;
 
-const SPIN_MS = 3200;
-const CX = 130;
-const CY = 130;
+const SPIN_MS = 2800;
+/** Lets the pointer be seen where it stopped before the result covers it. */
+const REVEAL_MS = 350;
 
 const TIER_FALLBACK_MULT: Record<GiftTier, number> = {
   common: 1.6,
@@ -96,26 +100,24 @@ function buildTargetPoolSync(): UpgradeTarget[] {
 
 async function buildTargetPool(): Promise<UpgradeTarget[]> {
   const midRare = GIFT_COLLECTIONS.filter((c) => c.tier === "mid" || c.tier === "rare");
-  const commons = GIFT_COLLECTIONS.filter((c) => c.tier === "common").slice(0, 24);
+  const commons = GIFT_COLLECTIONS.filter((c) => c.tier === "common");
   return Promise.all([...midRare, ...commons].map((c) => pickTarget(c)));
 }
 
 export function UpgradeEpic({
   initialGift,
   onOpenInventory,
-  onSellGift,
 }: {
   initialGift: ClaimedGift | null;
   onOpenInventory: () => void;
-  /** Credit TON on the server and update the session wallet. */
-  onSellGift?: (gift: ClaimedGift, priceTon: number) => void | Promise<void>;
 }) {
   const [source, setSource] = useState<ClaimedGift | null>(initialGift);
   const [target, setTarget] = useState<UpgradeTarget | null>(null);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [sheet, setSheet] = useState<"source" | "target" | null>(null);
   const [inventory, setInventory] = useState<ClaimedGift[]>([]);
-  const [targetPool, setTargetPool] = useState<UpgradeTarget[]>([]);
+  const [targetPool, setTargetPool] = useState<UpgradeTarget[]>(buildTargetPoolSync);
+  const [order, setOrder] = useState<SortOrder>("asc");
   const [floors, setFloors] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [spinning, setSpinning] = useState(false);
@@ -161,22 +163,22 @@ export function UpgradeEpic({
   }, []);
 
   useEffect(() => {
-    if (sheet === "source") {
-      setInventory(loadClaimedGifts());
-      void syncClaimedGiftsFromServer().then((fresh) => {
-        if (fresh) setInventory(fresh);
-      });
-    }
-    if (sheet !== "target") return;
+    if (sheet !== "source") return;
+    setInventory(loadClaimedGifts());
+    void syncClaimedGiftsFromServer().then((fresh) => {
+      if (fresh) setInventory(fresh);
+    });
+  }, [sheet]);
+
+  useEffect(() => {
     let cancelled = false;
-    setTargetPool(buildTargetPoolSync());
     void buildTargetPool().then((pool) => {
       if (!cancelled) setTargetPool(pool);
     });
     return () => {
       cancelled = true;
     };
-  }, [sheet]);
+  }, []);
 
   const sourceTon = source ? giftTonPrice(source.slug, source.multiplier, floors) : 0;
   const targetTon = target ? giftTonPrice(target.slug, target.multiplier, floors) : 0;
@@ -189,125 +191,27 @@ export function UpgradeEpic({
   const chance = source && target ? odds.chance : preset ? presetNominalChance(preset) : 0;
   const ready = Boolean(source && target && chance > 0);
 
-  const filteredTargets = useMemo(() => {
-    if (!sourceTon) return targetPool;
-    let list = targetPool.filter((t) => {
-      const ton = giftTonPrice(t.slug, t.multiplier, floors);
-      return upgradeTargetAllowed(sourceTon, ton);
-    });
-    if (preset) {
-      const fitted = list.filter((t) =>
-        targetFitsPreset(sourceTon, giftTonPrice(t.slug, t.multiplier, floors), preset),
-      );
-      if (fitted.length >= 4) list = fitted;
-      else {
-        // Soft sort by distance to ideal band if too few exact fits
-        const { ideal } = presetTargetBand(sourceTon, preset);
-        list = [...list].sort((a, b) => {
-          const da = Math.abs(giftTonPrice(a.slug, a.multiplier, floors) - ideal);
-          const db = Math.abs(giftTonPrice(b.slug, b.multiplier, floors) - ideal);
-          return da - db;
-        });
-      }
-    } else {
-      list = [...list].sort(
-        (a, b) =>
-          giftTonPrice(a.slug, a.multiplier, floors) - giftTonPrice(b.slug, b.multiplier, floors),
-      );
-    }
-    return list.slice(0, 24);
-  }, [targetPool, sourceTon, floors, preset]);
-
-  const arc = useMemo(() => {
-    const r = 88;
-    const circ = 2 * Math.PI * r;
-    const len = (Math.max(0, Math.min(100, chance)) / 100) * circ;
-    const offset = (circ - len) / 2;
-    return { circ, len, offset };
-  }, [chance]);
-
   function selectPreset(next: Preset) {
     if (!source || busy) return;
+    const { ideal } = presetTargetBand(sourceTon, next);
+    const priced = targetPool.map((t) => ({ t, ton: giftTonPrice(t.slug, t.multiplier, floors) }));
+    const best = priced
+      .filter(({ ton }) => targetFitsPreset(sourceTon, ton, next))
+      .sort((a, b) => Math.abs(a.ton - ideal) - Math.abs(b.ton - ideal))[0];
     setPreset(next);
-    setResult("");
+    setTarget(best?.t ?? null);
+    setResult(best ? "" : `Под ${next.id} сейчас нет подарка`);
     setResultKind("");
-    // If current target doesn't fit the new band, clear it
-    if (target) {
-      const ton = giftTonPrice(target.slug, target.multiplier, floors);
-      if (!targetFitsPreset(sourceTon, ton, next)) setTarget(null);
-    }
-    const { start } = greenSector(presetNominalChance(next));
-    setNeedleDeg(start);
+    setNeedleDeg(greenSector(presetNominalChance(next)).start);
   }
 
-  function applyWin(src: ClaimedGift, prize: ClaimedGift) {
+  /** A win goes to the inventory, a loss burns the stake; either way the slots empty. */
+  function settle(src: ClaimedGift, prize: ClaimedGift | null) {
     removeClaimedGift(src.id);
-    saveClaimedGift(prize);
-    setSource(prize);
-    setTarget(null);
-    setPreset(null);
-    return prize;
-  }
-
-  function applyLose(src: ClaimedGift, lostChance: number, lostTon: number) {
-    const snapshot = { ...src };
-    removeClaimedGift(src.id);
+    if (prize) saveClaimedGift(prize);
     setSource(null);
     setTarget(null);
     setPreset(null);
-    setOutcome({ kind: "lose", gift: snapshot, ton: lostTon, chance: lostChance });
-  }
-
-  function closeOutcomeModal() {
-    setOutcome(null);
-  }
-
-  function onWinUpgrade() {
-    if (!outcome || outcome.kind !== "win") return;
-    setSource(outcome.gift);
-    setTarget(null);
-    setPreset(null);
-    setResult("");
-    setResultKind("");
-    setNeedleDeg(0);
-    closeOutcomeModal();
-  }
-
-  async function onWinSell() {
-    if (!outcome || outcome.kind !== "win" || busy) return;
-    const prize = outcome.gift;
-    const price = outcome.ton || giftTonPrice(prize.slug, prize.multiplier, floors);
-    setBusy(true);
-    try {
-      await onSellGift?.(prize, price);
-      removeClaimedGift(prize.id);
-      setInventory(loadClaimedGifts());
-      setSource(null);
-      setTarget(null);
-      setPreset(null);
-      setResult(`Продано за ${formatTon(price)} TON`);
-      setResultKind("");
-      closeOutcomeModal();
-    } catch {
-      setResult("Не удалось продать");
-      setResultKind("lose");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function onWinInventory() {
-    closeOutcomeModal();
-    onOpenInventory();
-  }
-
-  function onLoseRetry() {
-    closeOutcomeModal();
-    setResult("");
-    setResultKind("");
-    setNeedleDeg(0);
-    setInventory(loadClaimedGifts());
-    setSheet("source");
   }
 
   async function rollUpgrade() {
@@ -316,6 +220,7 @@ export function UpgradeEpic({
     const live = resolveUpgradeChance({ sourceTon, targetTon, preset });
     if (!(live.chance > 0)) return;
 
+    unlockCaseSound(); // inside the tap, or the win sounds stay silent
     setBusy(true);
     setSpinning(true);
     setResult("");
@@ -385,7 +290,7 @@ export function UpgradeEpic({
     spinTimer.current = window.setTimeout(() => {
       setSpinning(false);
       if (win && prizeGift) {
-        const prize = applyWin(source, {
+        const prize: ClaimedGift = {
           id: prizeGift.id,
           slug: prizeGift.slug,
           name: prizeGift.name,
@@ -394,16 +299,16 @@ export function UpgradeEpic({
           imageUrl: prizeGift.imageUrl,
           multiplier: prizeGift.multiplier,
           claimedAt: prizeGift.claimedAt,
-        });
+        };
+        settle(source, prize);
         setOutcome({ kind: "win", gift: prize, ton: wonTon, chance: realChance });
-        setResultKind("win");
       } else {
-        applyLose(source, realChance, lostTon);
-        setResultKind("lose");
+        settle(source, null);
+        setOutcome({ kind: "lose", gift: source, ton: lostTon, chance: realChance });
       }
       setBusy(false);
       spinTimer.current = null;
-    }, SPIN_MS);
+    }, SPIN_MS + REVEAL_MS);
   }
 
   const ctaLabel = !source
@@ -414,125 +319,27 @@ export function UpgradeEpic({
         ? "Крутим…"
         : `Улучшить · ${chance}%`;
 
+  const slot = (gift: { slug: string; nftId: number; imageUrl: string; name: string }, ton: number) => (
+    <>
+      <GiftStill key={gift.imageUrl} slug={gift.slug} nftId={gift.nftId} imageUrl={gift.imageUrl} className="upgrade-slot-img" />
+      <span className="upgrade-slot-title">{gift.name}</span>
+      <span className="upgrade-slot-price">
+        <TonIcon size={13} />
+        {formatTon(ton)}
+      </span>
+    </>
+  );
+
   return (
     <section className="upgrade-epic fade-up">
-      <div className="upgrade-gauge" aria-hidden>
-        <svg viewBox="0 0 260 260" className="upgrade-gauge-svg">
-          <defs>
-            <linearGradient id="upgrade-green" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#16a34a" />
-              <stop offset="100%" stopColor="#4ade80" />
-            </linearGradient>
-            <linearGradient id="upgrade-needle" x1="0%" y1="100%" x2="0%" y2="0%">
-              <stop offset="0%" stopColor="#a78bfa" />
-              <stop offset="100%" stopColor="#f5f3ff" />
-            </linearGradient>
-            <filter id="upgrade-glow" x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation="2.2" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          <circle cx={CX} cy={CY} r="88" className="upgrade-gauge-track" />
-
-          {chance > 0 ? (
-            <circle
-              cx={CX}
-              cy={CY}
-              r="88"
-              className="upgrade-gauge-arc"
-              style={{
-                strokeDasharray: `${arc.len} ${arc.circ}`,
-                strokeDashoffset: -arc.offset,
-              }}
-            />
-          ) : null}
-
-          {Array.from({ length: 40 }, (_, i) => {
-            const a = (i / 40) * Math.PI * 2 - Math.PI / 2;
-            return (
-              <line
-                key={i}
-                x1={CX + Math.cos(a) * 83}
-                y1={CY + Math.sin(a) * 83}
-                x2={CX + Math.cos(a) * 88}
-                y2={CY + Math.sin(a) * 88}
-                className="upgrade-gauge-tick"
-              />
-            );
-          })}
-
-          <text x={CX} y="22" textAnchor="middle" className="upgrade-gauge-num">
-            100
-          </text>
-          <text x="22" y="134" textAnchor="middle" className="upgrade-gauge-num">
-            50
-          </text>
-          <text x="238" y="134" textAnchor="middle" className="upgrade-gauge-num">
-            50
-          </text>
-          <text x={CX} y="248" textAnchor="middle" className="upgrade-gauge-num">
-            0
-          </text>
-
-          <g
-            className={`upgrade-gauge-needle${spinning ? " is-spinning" : ""}`}
-            style={{
-              transform: `rotate(${needleDeg}deg)`,
-              transitionDuration: spinning ? `${SPIN_MS}ms` : "0.35s",
-            }}
-          >
-            <line
-              x1={CX}
-              y1={CY + 18}
-              x2={CX}
-              y2={CY - 72}
-              stroke="url(#upgrade-needle)"
-              strokeWidth="4"
-              strokeLinecap="round"
-              filter="url(#upgrade-glow)"
-            />
-            <polygon
-              points={`${CX},${CY - 86} ${CX - 9},${CY - 68} ${CX + 9},${CY - 68}`}
-              fill="#ede9fe"
-              stroke="#7c3aed"
-              strokeWidth="1.2"
-              filter="url(#upgrade-glow)"
-            />
-            <circle cx={CX} cy={CY} r="8" className="upgrade-gauge-hub" />
-          </g>
-        </svg>
-
-        <div className="upgrade-gauge-core">
-          {source ? (
-            <div className="upgrade-gauge-selected">
-              <GiftThumb url={source.imageUrl} className="upgrade-gauge-gift" />
-              {target ? (
-                <GiftThumb url={target.imageUrl} className="upgrade-gauge-gift is-target" />
-              ) : null}
-              {chance > 0 ? <span className="upgrade-gauge-chance">{chance}%</span> : null}
-            </div>
-          ) : (
-            <>
-              <span className="upgrade-gauge-icon" aria-hidden>
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M20 12v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8M2 7h20v5H2V7Zm10 0V4m0 3H7.5A2.5 2.5 0 0 1 7.5 2C10 2 12 4.5 12 7Zm0 0h4.5A2.5 2.5 0 0 0 16.5 2C14 2 12 4.5 12 7Z"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <p className="upgrade-gauge-hint">Выберите подарки для улучшения</p>
-            </>
-          )}
-        </div>
-      </div>
+      <UpgradeWheel
+        chance={chance}
+        needleDeg={needleDeg}
+        spinning={spinning}
+        spinMs={SPIN_MS}
+        source={source}
+        target={target}
+      />
 
       <div className="upgrade-slots">
         <button
@@ -542,13 +349,7 @@ export function UpgradeEpic({
           disabled={busy}
         >
           {source ? (
-            <>
-              <GiftThumb url={source.imageUrl} className="upgrade-slot-img" />
-              <span className="upgrade-slot-title">{source.name}</span>
-              <span className="upgrade-slot-sub">
-                #{source.nftId} · {formatTon(sourceTon)} TON
-              </span>
-            </>
+            slot(source, sourceTon)
           ) : (
             <>
               <span className="upgrade-slot-plus">+</span>
@@ -558,61 +359,43 @@ export function UpgradeEpic({
           )}
         </button>
 
-        <button
-          type="button"
-          className="upgrade-slot-arrow"
-          aria-label="Дальше"
-          disabled={!source || busy}
-          onClick={() => source && setSheet("target")}
-        >
-          →
-        </button>
+        <span className="upgrade-slot-arrow" aria-hidden>
+          ➜
+        </span>
 
         <button
           type="button"
-          className={`upgrade-slot${target ? " is-filled" : source ? " is-active" : ""}`}
+          className={`upgrade-slot${target ? " is-filled is-target" : source ? " is-active" : ""}`}
           onClick={() => source && !busy && setSheet("target")}
           disabled={!source || busy}
         >
           {target ? (
-            <>
-              <GiftThumb url={target.imageUrl} className="upgrade-slot-img" />
-              <span className="upgrade-slot-title">{target.name}</span>
-              <span className="upgrade-slot-sub">
-                {target.model} · {formatTon(targetTon)} TON
-              </span>
-            </>
+            slot(target, targetTon)
           ) : (
             <>
               <span className="upgrade-slot-plus">+</span>
               <span className="upgrade-slot-title">Выберите цель</span>
-              <span className="upgrade-slot-sub">Дороже ставки · или пресет</span>
+              <span className="upgrade-slot-sub">Что хочешь выбить</span>
             </>
           )}
         </button>
       </div>
 
       <div className="upgrade-presets" role="group" aria-label="Множитель и шанс">
-        {UPGRADE_PRESETS.map((p) => {
-          const chipChance = source && target && preset?.id === p.id ? chance : presetNominalChance(p);
-          return (
-            <button
-              key={p.id}
-              type="button"
-              className={`upgrade-preset${preset?.id === p.id ? " is-on" : ""}`}
-              disabled={!source || busy}
-              onClick={() => selectPreset(p)}
-              title={
-                p.kind === "x"
-                  ? `×${p.nominal} ≈ ${presetNominalChance(p)}%`
-                  : `${p.nominal}% ≈ ×${(100 / p.nominal) * 0.92}`
-              }
-            >
-              <span className="upgrade-preset-main">{p.id}</span>
-              <span className="upgrade-preset-sub">{chipChance}%</span>
-            </button>
-          );
-        })}
+        {UPGRADE_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={`upgrade-preset${preset?.id === p.id ? " is-on" : ""}`}
+            disabled={!source || busy}
+            onClick={() => selectPreset(p)}
+          >
+            <span className="upgrade-preset-main">{p.id}</span>
+            <span className="upgrade-preset-sub">
+              {target && preset?.id === p.id ? chance : presetNominalChance(p)}%
+            </span>
+          </button>
+        ))}
       </div>
 
       <button
@@ -625,194 +408,53 @@ export function UpgradeEpic({
       </button>
 
       {result ? (
-        <p
-          className={`upgrade-epic-result${resultKind === "lose" ? " is-lose" : ""}${
-            resultKind === "win" ? " is-win" : ""
-          }`}
-          role="status"
-        >
+        <p className={`upgrade-epic-result${resultKind === "lose" ? " is-lose" : ""}`} role="status">
           {result}
         </p>
       ) : null}
 
-      {outcome ? (
-        <div className="upgrade-win-backdrop" role="presentation">
-          <div
-            className={`upgrade-win-modal${outcome.kind === "lose" ? " is-lose" : ""}`}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="upgrade-win-title"
-          >
-            <button
-              type="button"
-              className="upgrade-win-close"
-              aria-label="Закрыть"
-              onClick={closeOutcomeModal}
-            >
-              ×
-            </button>
-            <p className={`upgrade-win-eyebrow${outcome.kind === "lose" ? " is-lose" : ""}`}>
-              {outcome.kind === "win" ? "Вы выиграли" : "Вы проиграли"}
-            </p>
-            <h3 id="upgrade-win-title" className="upgrade-win-title">
-              {outcome.gift.name}
-            </h3>
-            <div className="upgrade-win-card">
-              <GiftLottie
-                slug={outcome.gift.slug}
-                nftId={outcome.gift.nftId}
-                imageUrl={outcome.gift.imageUrl}
-                className="upgrade-win-img"
-              />
-              <div className="upgrade-win-meta">
-                <span className="upgrade-win-model">{outcome.gift.model}</span>
-                <span className="upgrade-win-price">
-                  #{outcome.gift.nftId} · {formatTon(outcome.ton)} TON
-                  {outcome.kind === "lose" ? ` · шанс был ${outcome.chance}%` : ""}
-                </span>
-              </div>
-            </div>
-            <div className="upgrade-win-actions">
-              {outcome.kind === "win" ? (
-                <>
-                  <button
-                    type="button"
-                    className="upgrade-win-btn upgrade-win-btn-upgrade"
-                    onClick={onWinUpgrade}
-                  >
-                    Улучшить
-                  </button>
-                  <button
-                    type="button"
-                    className="upgrade-win-btn upgrade-win-btn-sell"
-                    disabled={busy}
-                    onClick={() => void onWinSell()}
-                  >
-                    {busy ? "Продаём…" : "Продать"}
-                  </button>
-                  <button
-                    type="button"
-                    className="upgrade-win-btn upgrade-win-btn-inv"
-                    onClick={onWinInventory}
-                  >
-                    В инвентарь
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="upgrade-win-btn upgrade-win-btn-retry" onClick={onLoseRetry}>
-                  Повторить
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+      {outcome ? <UpgradeOutcome {...outcome} onDone={() => setOutcome(null)} /> : null}
+
+      {sheet === "source" ? (
+        <SourcePicker
+          gifts={inventory}
+          floors={floors}
+          selectedId={source?.id ?? null}
+          onPick={(g) => {
+            setSource(g);
+            setTarget(null);
+            setPreset(null);
+            setResult("");
+            setResultKind("");
+            setNeedleDeg(0);
+            setSheet(null);
+          }}
+          onClose={() => setSheet(null)}
+          onOpenInventory={() => {
+            setSheet(null);
+            onOpenInventory();
+          }}
+        />
       ) : null}
 
-      {sheet ? (
-        <div className="inv-sheet-backdrop" onClick={() => setSheet(null)}>
-          <div
-            className="inv-sheet upgrade-pick-sheet"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            {sheet === "source" ? (
-              <>
-                <h3 className="inv-sheet-title">Из инвентаря</h3>
-                <p className="inv-sheet-text">Ставка — её цена задаёт шанс</p>
-                {inventory.length === 0 ? (
-                  <>
-                    <p className="mt-3 text-center text-sm text-[var(--muted)]">Инвентарь пуст</p>
-                    <button
-                      type="button"
-                      className="btn btn-purple mt-3 w-full py-2.5"
-                      onClick={() => {
-                        setSheet(null);
-                        onOpenInventory();
-                      }}
-                    >
-                      Открыть инвентарь
-                    </button>
-                  </>
-                ) : (
-                  <div className="upgrade-pick-grid">
-                    {inventory.map((g) => {
-                      const ton = giftTonPrice(g.slug, g.multiplier, floors);
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          className="upgrade-pick-card"
-                          onClick={() => {
-                            setSource(g);
-                            setTarget(null);
-                            setPreset(null);
-                            setResult("");
-                            setResultKind("");
-                            setNeedleDeg(0);
-                            setSheet(null);
-                          }}
-                        >
-                          <GiftThumb url={g.imageUrl} className="upgrade-pick-img" />
-                          <span className="upgrade-pick-name">{g.name}</span>
-                          <span className="upgrade-pick-ton">{formatTon(ton)} TON</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <h3 className="inv-sheet-title">Цель улучшения</h3>
-                <p className="inv-sheet-text">
-                  {preset
-                    ? `Пресет ${preset.id}: цели около ${formatTon(presetTargetBand(sourceTon, preset).ideal)} TON`
-                    : "Чем дороже цель — тем меньше шанс"}
-                </p>
-                <div className="upgrade-pick-grid">
-                  {filteredTargets.map((t) => {
-                    const ton = giftTonPrice(t.slug, t.multiplier, floors);
-                    const c = resolveUpgradeChance({
-                      sourceTon,
-                      targetTon: ton,
-                      preset,
-                    }).chance;
-                    return (
-                      <button
-                        key={`${t.slug}-${t.nftId}`}
-                        type="button"
-                        className="upgrade-pick-card"
-                        onClick={() => {
-                          setTarget(t);
-                          // Auto-bind nearest preset by chance for UX chips
-                          if (!preset) {
-                            const nearest = [...UPGRADE_PRESETS].sort(
-                              (a, b) =>
-                                Math.abs(presetNominalChance(a) - c) -
-                                Math.abs(presetNominalChance(b) - c),
-                            )[0];
-                            if (nearest) setPreset(nearest);
-                          }
-                          setSheet(null);
-                        }}
-                      >
-                        <GiftThumb url={t.imageUrl} className="upgrade-pick-img" />
-                        <span className="upgrade-pick-name">{t.name}</span>
-                        <span className="upgrade-pick-ton">
-                          {formatTon(ton)} TON · {c}%
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-            <button type="button" className="btn btn-soft mt-3 w-full py-2.5" onClick={() => setSheet(null)}>
-              Закрыть
-            </button>
-          </div>
-        </div>
+      {sheet === "target" ? (
+        <TargetPicker
+          pool={targetPool}
+          floors={floors}
+          sourceTon={sourceTon}
+          selected={target?.slug ?? null}
+          order={order}
+          onOrder={setOrder}
+          onPick={(t) => {
+            setTarget(t);
+            setPreset(null);
+            setResult("");
+            setResultKind("");
+            setNeedleDeg(0);
+            setSheet(null);
+          }}
+          onClose={() => setSheet(null)}
+        />
       ) : null}
     </section>
   );
