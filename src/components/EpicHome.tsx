@@ -1,7 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { motion, type Variants } from "framer-motion";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
+
+const gridVariants: Variants = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.07, delayChildren: 0.08 },
+  },
+};
+
+const plateVariants: Variants = {
+  hidden: { opacity: 0, y: 24, scale: 0.92 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { type: "spring", stiffness: 260, damping: 22 },
+  },
+};
+
+const plateHover = { y: -4, scale: 1.02 };
+const plateTap = { scale: 0.97 };
+const plateSpring = { type: "spring" as const, stiffness: 320, damping: 22 };
 
 type GameId = "slots" | "roulette" | "dice";
 
@@ -435,8 +458,21 @@ export function EpicHome({
     <div className="epic-home fade-up">
       <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
-      <div className="epic-grid">
-        <button type="button" className="epic-card epic-card-upgrade epic-card-upgrade-live" onClick={onOpenUpgrade}>
+      <motion.div
+        className="epic-grid"
+        variants={gridVariants}
+        initial="hidden"
+        animate="show"
+      >
+        <motion.button
+          type="button"
+          className="epic-card epic-card-upgrade epic-card-upgrade-live"
+          onClick={onOpenUpgrade}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
+        >
           <CrownHit />
           <span className="epic-upgrade-live-pill"><span className="epic-upgrade-live-dot" /> LIVE</span>
           <div className="epic-card-copy">
@@ -444,12 +480,16 @@ export function EpicHome({
             <div className="epic-card-sub">Выбери подарок мечты</div>
           </div>
           <UpgradePreview />
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
           className="epic-card epic-card-race"
           onClick={() => onOpenGame("roulette")}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
         >
           <div className="epic-mini epic-mini-fill">
             <RacePreview />
@@ -461,12 +501,16 @@ export function EpicHome({
             </div>
             <div className="epic-card-sub">Pepe · Redo · Cat</div>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
           className={`epic-card epic-card-mines${minesCracked ? " is-cracked" : ""}`}
           onClick={() => onOpenGame("dice")}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
         >
           {minesCracked ? <span className="epic-crack" aria-hidden /> : null}
           <div className="epic-mini epic-mini-fill epic-mini-mines-wrap">
@@ -476,12 +520,16 @@ export function EpicHome({
             <div className="epic-card-title">Mines</div>
             <div className="epic-card-sub">Обходи мины</div>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
           className="epic-card epic-card-spins"
           onClick={() => onOpenGame("slots")}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
         >
           <div className="epic-mini epic-mini-fill">
             <SpinsPreview />
@@ -490,12 +538,16 @@ export function EpicHome({
             <div className="epic-card-title">Spins</div>
             <div className="epic-card-sub">Собирай подарки</div>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
           className="epic-card epic-card-plinko"
           onClick={() => onOpenGame("roulette")}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
         >
           <div className="epic-mini epic-mini-fill">
             <PlinkoPreview />
@@ -504,9 +556,17 @@ export function EpicHome({
             <div className="epic-card-title">Plinko</div>
             <div className="epic-card-sub">Выигрывай до ×10</div>
           </div>
-        </button>
+        </motion.button>
 
-        <button type="button" className="epic-card epic-card-gift epic-card-bday" onClick={onOpenCases}>
+        <motion.button
+          type="button"
+          className="epic-card epic-card-gift epic-card-bday"
+          onClick={onOpenCases}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
+        >
           <div className="epic-mini-art" aria-hidden>
             <GiftImg src={CASE_GIFT} />
             <span>B-DAY</span>
@@ -515,12 +575,16 @@ export function EpicHome({
             <div className="epic-card-title">Cases</div>
             <div className="epic-card-sub">Открой подарок</div>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
           className="epic-card epic-card-gift epic-card-ring"
           onClick={() => onOpenGame("dice")}
+          variants={plateVariants}
+          whileHover={plateHover}
+          whileTap={plateTap}
+          transition={plateSpring}
         >
           <div className="epic-mini-art" aria-hidden>
             <GiftImg src={RING_GIFT} />
@@ -529,8 +593,8 @@ export function EpicHome({
             <div className="epic-card-title">Gifts</div>
             <div className="epic-card-sub">Редкие призы</div>
           </div>
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
     </div>
   );
 }

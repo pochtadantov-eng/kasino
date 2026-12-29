@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import Particles, { ParticlesProvider } from "@tsparticles/react";
+import { loadSlim } from "@tsparticles/slim";
+import type { Engine, ISourceOptions } from "@tsparticles/engine";
 import {
   GIFT_COLLECTIONS,
   giftImageUrl,
@@ -20,11 +24,14 @@ type OfferGift = {
   tier: GiftTier;
 };
 
+async function initParticles(engine: Engine): Promise<void> {
+  await loadSlim(engine);
+}
+
 function pickGift(tier: GiftTier): OfferGift {
   const pool = GIFT_COLLECTIONS.filter((c) => c.tier === tier);
-  const collection = (pool.length ? pool : GIFT_COLLECTIONS)[
-    Math.floor(Math.random() * (pool.length ? pool.length : GIFT_COLLECTIONS.length))
-  ] as GiftCollection;
+  const list = pool.length ? pool : GIFT_COLLECTIONS;
+  const collection = list[Math.floor(Math.random() * list.length)] as GiftCollection;
   const model = collection.models[Math.floor(Math.random() * collection.models.length)]!;
   const nftId = 1 + Math.floor(Math.random() * Math.min(collection.maxId, 400));
   return {
@@ -44,67 +51,106 @@ function tierForMult(m: number): GiftTier {
   return "common";
 }
 
-function formatMult(n: number) {
-  return `x${n.toFixed(2)}`;
+function tierLabel(t: GiftTier) {
+  return t === "rare" ? "РЕДКОЕ" : t === "mid" ? "СРЕДНЕЕ" : "ОБЫЧНОЕ";
 }
 
-/** Cubic bezier helper */
 function cubic(t: number, p0: number, p1: number, p2: number, p3: number) {
   const u = 1 - t;
   return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
 }
 
-/**
- * Flight path matching the drawn diagonal:
- * starts low/flat from bottom-left, then arcs up to top-right.
- */
-function wavePose(t: number) {
-  const clamped = Math.max(0, Math.min(1, t));
-  // Control points tuned to the red curve on the screenshot
-  const x = cubic(clamped, 0.05, 0.28, 0.55, 0.76);
-  const y = cubic(clamped, 0.1, 0.12, 0.4, 0.84);
-  const dt = 0.02;
-  const t2 = Math.min(1, clamped + dt);
-  const x2 = cubic(t2, 0.05, 0.28, 0.55, 0.76);
-  const y2 = cubic(t2, 0.1, 0.12, 0.4, 0.84);
-  const dx = x2 - x;
-  const dy = y2 - y || 0.001;
-  const tiltFromVertical = (Math.atan2(dx, dy) * 180) / Math.PI;
-  // Photo rocket is drawn ~45° up-right; align nose to path tangent
-  const tiltDeg = tiltFromVertical - 10;
+function pathPose(t: number) {
+  const c = Math.max(0, Math.min(1, t));
+  const x = cubic(c, 0.06, 0.28, 0.55, 0.78);
+  const y = cubic(c, 0.1, 0.14, 0.42, 0.86);
+  const dt = 0.015;
+  const n = Math.min(1, c + dt);
+  const nx = cubic(n, 0.06, 0.28, 0.55, 0.78);
+  const ny = cubic(n, 0.1, 0.14, 0.42, 0.86);
+  const dx = nx - x;
+  const dy = ny - y || 1e-4;
+  const angleFromVertical = (Math.atan2(dx, dy) * 180) / Math.PI;
   return {
-    leftPct: x * 100,
-    bottomPct: y * 100,
-    tiltDeg,
+    x: x * 100,
+    y: y * 100,
+    angle: angleFromVertical - 12,
   };
 }
 
-/** SVG trail matching wavePose in a 0..100 viewBox (y down) */
 const TRAIL_D = (() => {
   const pts: string[] = [];
-  for (let i = 0; i <= 24; i += 1) {
-    const t = i / 24;
-    const p = wavePose(t);
-    const x = p.leftPct;
-    const y = 100 - p.bottomPct;
-    pts.push(`${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`);
+  for (let i = 0; i <= 32; i += 1) {
+    const t = i / 32;
+    const p = pathPose(t);
+    pts.push(`${i === 0 ? "M" : "L"} ${p.x.toFixed(2)} ${(100 - p.y).toFixed(2)}`);
   }
   return pts.join(" ");
 })();
+
+function makeBoomOptions(leftPct: number, topPct: number): ISourceOptions {
+  return {
+    fullScreen: { enable: false },
+    detectRetina: true,
+    fpsLimit: 60,
+    background: { color: "transparent" },
+    particles: {
+      number: { value: 0 },
+      color: { value: ["#fff6c0", "#ffd54f", "#ff8a4c", "#ff5252", "#ffffff"] },
+      shape: { type: "circle" },
+      opacity: {
+        value: 1,
+        animation: { enable: true, speed: 1.4, startValue: "max", destroy: "min" },
+      },
+      size: { value: { min: 0.8, max: 3.6 } },
+      move: {
+        enable: true,
+        gravity: { enable: true, acceleration: 8.5 },
+        speed: { min: 8, max: 18 },
+        direction: "none",
+        random: true,
+        straight: false,
+        outModes: { default: "destroy" },
+        decay: 0.06,
+      },
+      life: { duration: { value: 1.2, sync: false }, count: 1 },
+    },
+    emitters: [
+      {
+        direction: "none",
+        life: { count: 1, duration: 0.08, delay: 0 },
+        rate: { delay: 0, quantity: 48 },
+        size: { width: 0, height: 0, mode: "percent" },
+        position: { x: leftPct, y: topPct },
+      },
+    ],
+  };
+}
+
+function formatMult(n: number) {
+  const fixed = n.toFixed(2);
+  return fixed;
+}
+
+function tierClass(t: GiftTier) {
+  return t === "rare" ? "rp-tier-rare" : t === "mid" ? "rp-tier-mid" : "rp-tier-common";
+}
 
 export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
   const [phase, setPhase] = useState<Phase>("fly");
   const [progress, setProgress] = useState(0);
   const [mult, setMult] = useState(1);
+  const [tier, setTier] = useState<GiftTier>("common");
   const [gift, setGift] = useState<OfferGift>(() => pickGift("common"));
-  const [giftSrc, setGiftSrc] = useState(() => giftImageUrl("homemadecake", 1, "large"));
+  const [giftSrc, setGiftSrc] = useState(() => gift.imageUrl);
   const [boomKey, setBoomKey] = useState(0);
+  const [boomPos, setBoomPos] = useState({ x: 50, y: 50 });
 
   const rafRef = useRef(0);
   const timersRef = useRef<number[]>([]);
   const crashAtRef = useRef(0.5);
   const tierRef = useRef<GiftTier>("common");
-  const giftRef = useRef<OfferGift | null>(null);
+  const giftRef = useRef<OfferGift>(gift);
 
   useEffect(() => {
     let alive = true;
@@ -115,13 +161,13 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
       cancelAnimationFrame(rafRef.current);
     }
 
-    function showGift(offer: OfferGift) {
+    function applyGift(offer: OfferGift) {
       giftRef.current = offer;
       setGift(offer);
       setGiftSrc(offer.imageUrl);
       const pre = new Image();
       pre.onload = () => {
-        if (alive && giftRef.current?.imageUrl === offer.imageUrl) setGiftSrc(offer.imageUrl);
+        if (alive && giftRef.current.imageUrl === offer.imageUrl) setGiftSrc(offer.imageUrl);
       };
       pre.onerror = () => {
         if (alive) setGiftSrc(offer.thumbUrl);
@@ -129,49 +175,52 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
       pre.src = offer.imageUrl;
     }
 
-    function startFlight() {
+    function flight() {
       if (!alive) return;
       clearTimers();
-      crashAtRef.current = 0.4 + Math.random() * 0.45;
+      crashAtRef.current = 0.32 + Math.random() * 0.52;
       tierRef.current = "common";
       setPhase("fly");
       setProgress(0);
       setMult(1);
-      showGift(pickGift("common"));
+      setTier("common");
+      applyGift(pickGift("common"));
       const started = performance.now();
 
       const tick = (now: number) => {
         if (!alive) return;
         const elapsed = (now - started) / 1000;
-        const p = Math.min(1, elapsed / 3.8);
-        // Smooth ease along the wave
+        const p = Math.min(1, elapsed / 4.1);
         const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        const m = 1 + Math.pow(eased, 1.15) * 4.6;
+        const m = 1 + Math.pow(eased, 1.15) * 5.4;
         setProgress(eased);
         setMult(m);
 
         const nextTier = tierForMult(m);
         if (nextTier !== tierRef.current) {
           tierRef.current = nextTier;
-          showGift(pickGift(nextTier));
+          setTier(nextTier);
+          applyGift(pickGift(nextTier));
         }
 
-        if (eased >= crashAtRef.current || elapsed > 4.6) {
-          setPhase("boom");
+        if (eased >= crashAtRef.current || elapsed > 5.6) {
+          const crashPose = pathPose(eased);
+          setBoomPos({ x: crashPose.x, y: crashPose.y });
           setBoomKey((k) => k + 1);
-          showGift(pickGift(tierForMult(m)));
+          setPhase("boom");
+          applyGift(pickGift(tierForMult(m)));
 
           timersRef.current.push(
             window.setTimeout(() => {
               if (!alive) return;
               setPhase("gift");
-            }, 420),
+            }, 480),
           );
           timersRef.current.push(
             window.setTimeout(() => {
               if (!alive) return;
-              startFlight();
-            }, 4200),
+              flight();
+            }, 3800),
           );
           return;
         }
@@ -181,21 +230,25 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
       rafRef.current = requestAnimationFrame(tick);
     }
 
-    startFlight();
+    flight();
     return () => {
       alive = false;
       clearTimers();
     };
   }, []);
 
-  const pose = wavePose(progress);
+  const pose = pathPose(progress);
+  const wobble = Math.max(0, (mult - 2.4) * 1.2);
+
+  const trailLen = Math.max(0.08, progress);
+  const boomOptions = useMemo(
+    () => makeBoomOptions(boomPos.x, 100 - boomPos.y),
+    [boomPos.x, boomPos.y],
+  );
 
   return (
-    <div
-      className={`preview-card rocket-plate${phase !== "fly" ? " has-gift" : ""}`}
-      style={{
-        background: "linear-gradient(135deg, #5ec8f7 0%, #1e88e5 48%, #0b3d91 100%)",
-      }}
+    <motion.div
+      className={`preview-card rp ${tierClass(tier)}`}
       role="button"
       tabIndex={0}
       onClick={onOpenGame}
@@ -205,68 +258,183 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
           onOpenGame();
         }
       }}
+      animate={
+        phase === "boom"
+          ? { x: [0, -5, 5, -3, 3, 0], y: [0, 2, -1, 1, 0] }
+          : { x: 0, y: 0 }
+      }
+      transition={{ duration: 0.45 }}
     >
-      <span className="badge badge-hot rocket-copy">ХИТ</span>
-      <div className="preview-title rocket-copy">РАКЕТКА</div>
-      <div className="preview-sub rocket-copy">
-        {phase === "fly" ? "Crash · приз растёт с иксом" : phase === "boom" ? "Взрыв!" : "Приз за этот заезд"}
+      <div className="rp-bg" aria-hidden>
+        <div className="rp-stars" />
+        <div className="rp-stars rp-stars-slow" />
+        <div className="rp-grid" />
+        <div className="rp-vignette" />
       </div>
 
-      <div className="rocket-stage" aria-hidden>
-        <svg className="rocket-trail" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <div className="rp-topbar">
+        <span className="rp-badge">
+          <span className="rp-badge-dot" /> LIVE
+        </span>
+        <h3 className="rp-title">РАКЕТКА</h3>
+      </div>
+
+      <motion.div
+        className="rp-meter"
+        animate={{
+          scale: phase === "boom" ? [1, 1.22, 1] : 1,
+        }}
+        transition={{ duration: 0.4 }}
+      >
+        <span className="rp-meter-x">×</span>
+        <span className="rp-meter-val">{formatMult(mult)}</span>
+      </motion.div>
+
+      <div className="rp-stage" aria-hidden>
+        <svg className="rp-trail" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="rp-trail-grad" x1="0" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(255,138,76,0)" />
+              <stop offset="55%" stopColor="rgba(255,196,110,0.55)" />
+              <stop offset="100%" stopColor="rgba(255,255,255,0.95)" />
+            </linearGradient>
+            <linearGradient id="rp-trail-ghost" x1="0" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(255,255,255,0)" />
+              <stop offset="100%" stopColor="rgba(255,255,255,0.18)" />
+            </linearGradient>
+          </defs>
           <path
             d={TRAIL_D}
             fill="none"
-            stroke="rgba(255,255,255,0.34)"
-            strokeWidth="1.6"
-            strokeDasharray="3.5 4.5"
+            stroke="url(#rp-trail-ghost)"
+            strokeWidth="1"
+            strokeDasharray="2 5"
             strokeLinecap="round"
-            strokeLinejoin="round"
+          />
+          <path
+            d={TRAIL_D}
+            fill="none"
+            stroke="url(#rp-trail-grad)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray={`${trailLen} ${Math.max(0.001, 1 - trailLen + 0.001)}`}
+            style={{ filter: "drop-shadow(0 0 4px rgba(255,180,90,0.5))" }}
           />
         </svg>
 
-        <div
-          className={`rocket-ship ${phase === "boom" ? "is-boom" : ""} ${phase === "gift" ? "is-gone" : ""}`}
-          style={{
-            left: `${pose.leftPct}%`,
-            bottom: `${pose.bottomPct}%`,
-            transform: `translate(-50%, 50%) rotate(${pose.tiltDeg}deg)`,
-          }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/rocket.png" alt="" className="rocket-art" width={56} height={56} draggable={false} />
-        </div>
-
-        {phase !== "fly" ? (
-          <div
-            key={boomKey}
-            className="rocket-boom"
-            style={{ left: `${pose.leftPct}%`, bottom: `${pose.bottomPct}%` }}
+        {phase !== "gift" ? (
+          <motion.div
+            className="rp-ship"
+            style={{ left: `${pose.x}%`, bottom: `${pose.y}%` }}
+            animate={
+              phase === "boom"
+                ? { scale: [1, 1.35, 0.1], opacity: [1, 1, 0], rotate: pose.angle }
+                : {
+                    scale: 1,
+                    opacity: 1,
+                    rotate: [pose.angle - wobble, pose.angle + wobble, pose.angle - wobble],
+                  }
+            }
+            transition={
+              phase === "boom"
+                ? { duration: 0.32, ease: "easeOut" }
+                : { duration: 0.14, repeat: Infinity, ease: "easeInOut" }
+            }
+            initial={false}
           >
-            {Array.from({ length: 9 }).map((_, i) => (
-              <span key={i} className="rocket-spark" style={{ ["--i" as string]: String(i) }} />
-            ))}
-          </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/rocket.png" alt="" className="rp-ship-img" width={60} height={60} draggable={false} />
+            <div className="rp-ship-glow" />
+            <div className="rp-ship-flame" />
+          </motion.div>
         ) : null}
+
+        <AnimatePresence>
+          {phase === "boom" ? (
+            <>
+              <motion.div
+                key={`flash-${boomKey}`}
+                className="rp-flash"
+                style={
+                  {
+                    "--fx": `${boomPos.x}%`,
+                    "--fy": `${100 - boomPos.y}%`,
+                  } as React.CSSProperties
+                }
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 0 }}
+                transition={{ duration: 0.3, ease: "easeOut" }}
+              />
+              <motion.div
+                key={`shock-${boomKey}`}
+                className="rp-shockwave"
+                style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%` }}
+                initial={{ scale: 0, opacity: 0.9 }}
+                animate={{ scale: 6, opacity: 0 }}
+                transition={{ duration: 0.7, ease: "easeOut" }}
+              />
+              <motion.div
+                key={`shock2-${boomKey}`}
+                className="rp-shockwave rp-shockwave-2"
+                style={{ left: `${boomPos.x}%`, bottom: `${boomPos.y}%` }}
+                initial={{ scale: 0, opacity: 0.6 }}
+                animate={{ scale: 9, opacity: 0 }}
+                transition={{ duration: 0.9, ease: "easeOut", delay: 0.08 }}
+              />
+              <ParticlesProvider init={initParticles}>
+                <Particles
+                  key={`burst-${boomKey}`}
+                  id={`rp-boom-${boomKey}`}
+                  className="rp-particles"
+                  options={boomOptions}
+                />
+              </ParticlesProvider>
+            </>
+          ) : null}
+        </AnimatePresence>
       </div>
 
-      <div className="rocket-prize" aria-live="polite">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={giftSrc}
-          alt=""
-          className="rocket-prize-img"
-          width={52}
-          height={52}
-          onError={() => {
-            if (gift.thumbUrl && giftSrc !== gift.thumbUrl) setGiftSrc(gift.thumbUrl);
-          }}
-        />
-        <span className={`rocket-prize-mult ${phase === "fly" ? "is-live" : ""}`}>{formatMult(mult)}</span>
-        <span className="rocket-prize-name">
-          {gift.model} #{gift.nftId}
-        </span>
+      <div className="rp-gift" aria-live="polite">
+        <AnimatePresence mode="popLayout">
+          <motion.div
+            key={gift.imageUrl}
+            className="rp-gift-inner"
+            initial={{ opacity: 0, scale: 0.85, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 4 }}
+            transition={{ type: "spring", stiffness: 320, damping: 22 }}
+          >
+            <div className={`rp-gift-img-wrap rp-ring-${tier}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={giftSrc}
+                alt=""
+                className="rp-gift-img"
+                width={48}
+                height={48}
+                onError={() => {
+                  if (gift.thumbUrl && giftSrc !== gift.thumbUrl) setGiftSrc(gift.thumbUrl);
+                }}
+              />
+            </div>
+            <div className="rp-gift-meta">
+              <span className="rp-gift-name">
+                {gift.model} <span className="rp-gift-id">#{gift.nftId}</span>
+              </span>
+              <span className={`rp-gift-tier rp-ring-${tier}`}>{tierLabel(tier)}</span>
+            </div>
+          </motion.div>
+        </AnimatePresence>
       </div>
-    </div>
+
+      <div className="rp-sub">
+        {phase === "fly"
+          ? "Crash · приз растёт с иксом"
+          : phase === "boom"
+            ? "Взрыв!"
+            : "Твой приз за этот заезд"}
+      </div>
+    </motion.div>
   );
 }
