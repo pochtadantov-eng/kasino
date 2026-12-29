@@ -10,6 +10,7 @@ import {
   PlinkoScene,
   RaceScene,
   SpinsScene,
+  Still,
   UpgradeScene,
 } from "@/components/HubPreviews";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
@@ -72,7 +73,9 @@ function Plate({
     >
       <Backdrop symbol={symbol} />
       {badge}
-      <div className="gp-scene">{children}</div>
+      <div className="gp-scene">
+        <Still.Provider value={closed}>{children}</Still.Provider>
+      </div>
       <div className="gp-text">
         <span className="gp-title">{title}</span>
         <span className="gp-sub">{sub}</span>

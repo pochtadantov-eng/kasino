@@ -1,5 +1,6 @@
 import { requirePlayer } from "@/lib/auth";
-import { buildCaseTable, CASES } from "@/lib/cases";
+import { buildCaseTable, CASES, FREE_CASE } from "@/lib/cases";
+import { freeCaseWaitMs } from "@/lib/freeCase";
 import { fetchGiftFloors } from "@/lib/giftFloors";
 
 export async function GET() {
@@ -7,7 +8,7 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   const floors = await fetchGiftFloors();
-  const cases = CASES.map((def) => {
+  const cases = [FREE_CASE, ...CASES].map((def) => {
     const table = buildCaseTable(def, floors.bySlug);
     return {
       ...def,
@@ -17,5 +18,5 @@ export async function GET() {
       prizes: table.prizes,
     };
   });
-  return Response.json({ cases });
+  return Response.json({ cases, freeWaitMs: await freeCaseWaitMs(auth.player.id) });
 }

@@ -11,6 +11,7 @@ import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { ensureLiveFeedRunning } from "@/lib/liveFeedStore";
 import { RocketPlate } from "@/components/RocketPlate";
 import { LockIcon } from "@/components/ClosedMark";
+import { FREE_CASE } from "@/lib/cases";
 import { CLOSED } from "@/lib/closedGames";
 import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
@@ -245,6 +246,11 @@ export function CasinoApp() {
     setCasesReturnTab(tab === "hub" ? "hub" : "home");
     setCaseId(null);
     setTab("cases");
+  }
+
+  function openFreeCase() {
+    openCases();
+    setCaseId(FREE_CASE.id);
   }
 
   function openUpgrade(gift?: ClaimedGift | null) {
@@ -559,6 +565,7 @@ export function CasinoApp() {
           onOpenGame={openGame}
           onOpenPlayHub={openPlayHub}
           onOpenCases={openCases}
+          onOpenFree={openFreeCase}
           demo={Boolean(player.demo || payments?.demoMode)}
           inTelegram={inTelegram}
         />
@@ -886,6 +893,7 @@ function HomeScreen({
   onOpenGame,
   onOpenPlayHub,
   onOpenCases,
+  onOpenFree,
   demo,
   inTelegram,
 }: {
@@ -893,6 +901,7 @@ function HomeScreen({
   onOpenRocket: () => void;
   onOpenPlayHub: () => void;
   onOpenCases: () => void;
+  onOpenFree: () => void;
   demo: boolean;
   inTelegram: boolean;
 }) {
@@ -907,7 +916,7 @@ function HomeScreen({
         <PlayHubPlate onOpen={onOpenPlayHub} />
       </div>
 
-      <PromoCards onOpenCases={onOpenCases} />
+      <PromoCards onOpenCases={onOpenCases} onOpenFree={onOpenFree} />
     </div>
   );
 }

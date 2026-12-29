@@ -1,6 +1,6 @@
 /** The player's balance operations, read straight from the ledger. */
 
-import { CASES } from "@/lib/cases";
+import { getCase } from "@/lib/cases";
 import { sql } from "@/lib/db";
 import { GIFT_COLLECTIONS } from "@/lib/telegramGifts";
 import type { HistoryFilter, Operation } from "@/lib/historyShared";
@@ -20,7 +20,7 @@ type Row = {
 
 function describe(kind: string, meta: Record<string, unknown>) {
   const game = GAMES[String(meta.game)] ?? "игра";
-  const box = CASES.find((c) => c.id === meta.caseId)?.name;
+  const box = getCase(String(meta.caseId))?.name;
   const gift = GIFT_COLLECTIONS.find((c) => c.slug === meta.slug)?.name;
   switch (kind) {
     case "bet":

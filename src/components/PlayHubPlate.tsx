@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ClosedMark } from "@/components/ClosedMark";
-import { Backdrop, CasesScene, MinesScene, UpgradeScene } from "@/components/HubPreviews";
+import { Backdrop, CasesScene, MinesScene, Still, UpgradeScene } from "@/components/HubPreviews";
 import { CLOSED } from "@/lib/closedGames";
 
 /** The mines demo reports a blast; a card this small has nothing to do with it. */
@@ -23,9 +23,11 @@ function MiniTile({
   children: ReactNode;
 }) {
   return (
-    <span className={`hub-card ${className}`} aria-hidden>
+    <span className={`hub-card ${className}${closed ? " is-closed" : ""}`} aria-hidden>
       <Backdrop symbol={symbol} />
-      <span className="hub-scene">{children}</span>
+      <span className="hub-scene">
+        <Still.Provider value={closed}>{children}</Still.Provider>
+      </span>
       <b>{title}</b>
       {closed ? <ClosedMark compact /> : null}
     </span>

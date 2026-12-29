@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { motion } from "framer-motion";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import { NftCut } from "@/components/NftCut";
 
 const art = (slug: string) => `/art/gifts/${slug}.webp`;
@@ -13,6 +13,9 @@ function wait(ms: number) {
     window.setTimeout(resolve, ms);
   });
 }
+
+/** Set on a closed tile: the scene holds one frame instead of playing. */
+export const Still = createContext(false);
 
 /** Turn a wheel or needle forward by whole turns so it stops at `angle`. */
 function spinTo(current: number, angle: number, turns: number) {
@@ -145,10 +148,12 @@ export function UpgradeScene() {
 const RUNNERS = ["plushpepe", "resistancedog", "scaredcat"];
 
 export function RaceScene() {
-  const [progress, setProgress] = useState([0, 0, 0]);
+  const still = useContext(Still);
+  const [progress, setProgress] = useState(still ? [0.86, 0.64, 0.45] : [0, 0, 0]);
   const [winner, setWinner] = useState<number | null>(null);
 
   useEffect(() => {
+    if (still) return;
     let alive = true;
     let raf = 0;
     let start = 0;
@@ -194,7 +199,7 @@ export function RaceScene() {
       alive = false;
       cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [still]);
 
   return (
     <div className="gp-race" aria-hidden>
@@ -202,7 +207,7 @@ export function RaceScene() {
       {RUNNERS.map((slug, i) => (
         <div key={slug} className={`gp-race-lane${winner === i ? " is-win" : ""}`}>
           <span
-            className={`gp-race-runner${winner === null ? " is-running" : ""}`}
+            className={`gp-race-runner${winner === null && !still ? " is-running" : ""}`}
             style={{ left: `calc((100% - 40px) * ${progress[i]})` }}
           >
             {/* The cat is drawn facing left; turn it towards the finish. */}
@@ -219,7 +224,10 @@ export function RaceScene() {
 const MINE_PRIZES = ["diamondring", "astralshard", "preciouspeach", "heartlocket"];
 
 export function MinesScene({ onCrack }: { onCrack: (cracked: boolean) => void }) {
-  const [opened, setOpened] = useState<Record<number, string>>({});
+  const still = useContext(Still);
+  const [opened, setOpened] = useState<Record<number, string>>(
+    still ? { 0: "diamondring", 1: "astralshard", 2: "bomb", 4: "heartlocket", 6: "preciouspeach" } : {},
+  );
   const bombRef = useRef(4);
   const countRef = useRef(0);
   const crackedRef = useRef(false);
@@ -245,6 +253,7 @@ export function MinesScene({ onCrack }: { onCrack: (cracked: boolean) => void })
   );
 
   useEffect(() => {
+    if (still) return;
     let alive = true;
     async function demo() {
       while (alive) {
@@ -265,7 +274,7 @@ export function MinesScene({ onCrack }: { onCrack: (cracked: boolean) => void })
     return () => {
       alive = false;
     };
-  }, [reset, reveal]);
+  }, [reset, reveal, still]);
 
   function openTile(e: MouseEvent, idx: number) {
     e.stopPropagation();
@@ -308,10 +317,12 @@ const WHEEL = [
 ];
 
 export function SpinsScene() {
+  const still = useContext(Still);
   const [rot, setRot] = useState(0);
   const [hit, setHit] = useState<number | null>(null);
 
   useEffect(() => {
+    if (still) return;
     let alive = true;
     let angle = 0;
     async function loop() {
@@ -332,7 +343,7 @@ export function SpinsScene() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [still]);
 
   return (
     <div className={`gp-spins${hit === null ? "" : " is-hit"}`} aria-hidden>
@@ -405,12 +416,14 @@ function ballAt(dirs: number[], ms: number) {
 }
 
 export function PlinkoScene() {
+  const still = useContext(Still);
   const [peg, setPeg] = useState("");
   const [hit, setHit] = useState<number | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const ballRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    if (still) return;
     let raf = 0;
     let timer = 0;
 
@@ -443,7 +456,7 @@ export function PlinkoScene() {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [still]);
 
   return (
     <div ref={boardRef} className="gp-plinko" aria-hidden>
@@ -525,10 +538,11 @@ export function CasesScene() {
 /* —— Gifts: a collectible with a few others floating round it —— */
 
 export function GiftsScene() {
+  const still = useContext(Still);
   return (
     <div className="gp-gifts" aria-hidden>
       <span className="gp-rays" />
-      <NftCut slug="heartlocket" nftId={64} animated className="gp-gifts-hero" />
+      <NftCut slug="heartlocket" nftId={64} animated={!still} className="gp-gifts-hero" />
       <Art slug="diamondring" className="gp-gifts-orbit a" />
       <Art slug="preciouspeach" className="gp-gifts-orbit b" />
       <Art slug="signetring" className="gp-gifts-orbit c" />

@@ -147,5 +147,6 @@ export function formatTon(n: number): string {
   if (!Number.isFinite(n)) return "—";
   if (n >= 100) return n.toFixed(0);
   if (n >= 10) return n.toFixed(1);
+  if (n > 0 && n < 0.01) return n.toFixed(3);
   return n.toFixed(2);
 }
