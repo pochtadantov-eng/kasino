@@ -10,6 +10,7 @@ import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { ensureLiveFeedRunning } from "@/lib/liveFeedStore";
 import { RocketPlate } from "@/components/RocketPlate";
 import { RoulettePlate } from "@/components/RoulettePlate";
+import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
@@ -906,44 +907,7 @@ function HomeScreen({
         <PlayHubPlate onOpen={onOpenPlayHub} />
       </div>
 
-      <div className="promo-grid">
-        <div
-          className="promo"
-          style={{
-            background:
-              "radial-gradient(circle at 70% 20%, rgba(245,200,76,0.25), transparent 50%), #17171d",
-          }}
-        >
-          <div className="text-xs font-bold tracking-widest text-[var(--gold)]">FREE24</div>
-          <div className="mt-2 text-2xl" aria-hidden>
-            🪙
-          </div>
-          <p className="mt-2 text-sm text-[var(--muted)]">Ежедневный бонус скоро</p>
-          <button type="button" className="btn btn-purple mt-4 w-full py-2 text-sm" disabled>
-            FREE
-          </button>
-        </div>
-        <div
-          className="promo"
-          style={{
-            background:
-              "radial-gradient(circle at 30% 20%, rgba(255,107,181,0.28), transparent 55%), #17171d",
-          }}
-        >
-          <div className="text-xs font-bold tracking-widest text-[var(--pink)]">GIFTS</div>
-          <div className="mt-2 text-2xl" aria-hidden>
-            🎁
-          </div>
-          <p className="mt-2 text-sm text-[var(--muted)]">Кейсы с подарками от 1 TON</p>
-          <button
-            type="button"
-            className="btn btn-purple mt-4 w-full py-2 text-sm"
-            onClick={onOpenCases}
-          >
-            Открыть
-          </button>
-        </div>
-      </div>
+      <PromoCards onOpenCases={onOpenCases} />
     </div>
   );
 }
