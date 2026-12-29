@@ -119,14 +119,15 @@ export function UpgradeScene() {
   return (
     <div className={`gp-upg is-${outcome}`} aria-hidden>
       <svg viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="46" className="gp-upg-track" />
-        <circle cx="60" cy="60" r="46" className="gp-upg-ticks" />
+        <circle cx="60" cy="60" r="52" className="gp-upg-track" />
+        <circle cx="60" cy="60" r="52" className="gp-upg-ticks" />
         <path
           className="gp-upg-arc"
-          d={`M ${arcPoint(ARC_START, 46)} A 46 46 0 0 1 ${arcPoint(ARC_START + ARC_SPAN, 46)}`}
+          d={`M ${arcPoint(ARC_START, 52)} A 52 52 0 0 1 ${arcPoint(ARC_START + ARC_SPAN, 52)}`}
         />
         <g className="gp-upg-needle" style={{ transform: `rotate(${needle}deg)` }}>
-          <polygon points="60,23 51,4 69,4" />
+          {/* Stays inside the ring: its outer edge is 58.5 from the centre. */}
+          <polygon points="60,18 52,4 68,4" />
         </g>
       </svg>
       <div className="gp-upg-core">
@@ -204,7 +205,8 @@ export function RaceScene() {
             className={`gp-race-runner${winner === null ? " is-running" : ""}`}
             style={{ left: `calc((100% - 40px) * ${progress[i]})` }}
           >
-            <Art slug={slug} />
+            {/* The cat is drawn facing left; turn it towards the finish. */}
+            <Art slug={slug} className={slug === "scaredcat" ? "is-flipped" : undefined} />
           </span>
         </div>
       ))}
