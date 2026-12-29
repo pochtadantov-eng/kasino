@@ -528,8 +528,8 @@ export function CasinoApp() {
         <div className="balance-block">
           <div className="balance-label">Ваш баланс</div>
           <div className="balance-row">
-            <TonIcon size={18} />
-            <span className="balance-ton">{formatTon(player.wallet.ton)}</span>
+            <TonIcon size={24} />
+            <span className="balance-ton">{formatBalance(player.wallet.ton)}</span>
           </div>
         </div>
         <button
@@ -1518,6 +1518,13 @@ function AdminPanel({
       ) : null}
     </div>
   );
+}
+
+/** The large header figure: fewer decimals as the number grows, rounded down. */
+function formatBalance(n: number) {
+  const digits = n >= 10_000 ? 0 : n >= 100 ? 2 : 4;
+  const step = 10 ** digits;
+  return formatTon(Math.floor(n * step + 1e-6) / step);
 }
 
 function formatTon(n: number) {
