@@ -2,10 +2,10 @@
 
 import { GiftStill } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
-import { UpgradeOutcome } from "@/components/UpgradeOutcome";
+import { UpgradeOutcome, type GiftSpot } from "@/components/UpgradeOutcome";
 import { SourcePicker, TargetPicker, type SortOrder } from "@/components/UpgradePickers";
-import { UpgradeWheel } from "@/components/UpgradeWheel";
-import { unlockCaseSound } from "@/lib/caseSound";
+import { SPIN_EASE, UpgradeWheel } from "@/components/UpgradeWheel";
+import { isCaseSoundMuted, playWheelSpin, unlockCaseSound } from "@/lib/caseSound";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   loadClaimedGifts,
@@ -129,7 +129,11 @@ export function UpgradeEpic({
     gift: ClaimedGift;
     ton: number;
     chance: number;
+    from?: GiftSpot;
   }>(null);
+  const wheelBox = useRef<HTMLElement>(null);
+  const stopSpinSound = useRef<(() => void) | null>(null);
+  const spinDegrees = useRef(0);
   const spinTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -141,6 +145,7 @@ export function UpgradeEpic({
   useEffect(() => {
     return () => {
       if (spinTimer.current) window.clearTimeout(spinTimer.current);
+      stopSpinSound.current?.(); // leaving mid-spin silences the wheel
     };
   }, []);
 
@@ -284,6 +289,7 @@ export function UpgradeEpic({
     const turns = 5 + Math.floor(Math.random() * 4);
     const from = needleDeg;
     const base = Math.ceil(from / 360) * 360;
+    spinDegrees.current = base + turns * 360 + land - from;
     setNeedleDeg(base + turns * 360 + land);
 
     if (spinTimer.current != null) window.clearTimeout(spinTimer.current);
@@ -303,8 +309,13 @@ export function UpgradeEpic({
         settle(source, prize);
         setOutcome({ kind: "win", gift: prize, ton: wonTon, chance: realChance });
       } else {
+        // measured before settle() takes the gift off the wheel
+        const box = wheelBox.current?.querySelector(".uw-mini")?.getBoundingClientRect();
+        const from = box
+          ? { x: box.left + box.width / 2, y: box.top + box.height / 2, size: box.width }
+          : undefined;
         settle(source, null);
-        setOutcome({ kind: "lose", gift: source, ton: lostTon, chance: realChance });
+        setOutcome({ kind: "lose", gift: source, ton: lostTon, chance: realChance, from });
       }
       setBusy(false);
       spinTimer.current = null;
@@ -331,12 +342,16 @@ export function UpgradeEpic({
   );
 
   return (
-    <section className="upgrade-epic fade-up">
+    <section ref={wheelBox} className="upgrade-epic fade-up">
       <UpgradeWheel
         chance={chance}
         needleDeg={needleDeg}
         spinning={spinning}
         spinMs={SPIN_MS}
+        onSpinStart={() => {
+          if (isCaseSoundMuted()) return;
+          stopSpinSound.current = playWheelSpin(spinDegrees.current, SPIN_MS / 1000, SPIN_EASE);
+        }}
         source={source}
         target={target}
       />

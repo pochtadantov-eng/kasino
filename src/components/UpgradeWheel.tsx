@@ -2,8 +2,12 @@
 
 import { useId } from "react";
 import { GiftStill } from "@/components/GiftLottie";
+import type { Bezier } from "@/lib/caseSound";
 
 type Pick = { slug: string; nftId: number; imageUrl: string; name: string };
+
+/** How a spin slows down; the clicks are timed from the same curve. */
+export const SPIN_EASE: Bezier = [0.1, 0.7, 0.08, 1];
 
 const C = 150;
 /** Middle of the chance track. */
@@ -17,7 +21,10 @@ export function UpgradeWheel({
   spinMs,
   source,
   target,
+  onSpinStart,
 }: {
+  /** The pointer has actually started to move. */
+  onSpinStart: () => void;
   chance: number;
   needleDeg: number;
   spinning: boolean;
@@ -90,9 +97,11 @@ export function UpgradeWheel({
 
         <g
           className="uw-needle"
+          onTransitionStart={() => spinning && onSpinStart()}
           style={{
             transform: `rotate(${needleDeg}deg)`,
             transitionDuration: spinning ? `${spinMs}ms` : "0.35s",
+            transitionTimingFunction: spinning ? `cubic-bezier(${SPIN_EASE.join()})` : "ease",
           }}
         >
           {/* rides on the track and stays inside the rim */}

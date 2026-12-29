@@ -38,12 +38,45 @@ function note(freq: number, at: number, length: number, volume: number, type: Os
   osc.connect(gain).connect(ctx.destination);
   osc.start(start);
   osc.stop(start + length);
+  return osc;
 }
 
-/** One item passing the marker. */
-export function playCaseTick() {
-  note(1500 + Math.random() * 120, 0, 0.035, 0.09, "square");
-  note(420, 0, 0.05, 0.12, "triangle");
+/** One item passing the marker, `at` seconds from now. */
+export function playCaseTick(at = 0) {
+  return [
+    note(1500 + Math.random() * 120, at, 0.035, 0.09, "square"),
+    note(420, at, 0.05, 0.12, "triangle"),
+  ];
+}
+
+export type Bezier = readonly [x1: number, y1: number, x2: number, y2: number];
+
+/**
+ * Seconds at which a turn eased by a CSS cubic-bezier passes each `step` degrees.
+ * Ticks closer than `minGap` are dropped, or the fast start would be a buzz.
+ */
+export function spinTickTimes(degrees: number, seconds: number, ease: Bezier, step = 24, minGap = 0.055) {
+  const [x1, y1, x2, y2] = ease;
+  const at = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  const times: number[] = [];
+  for (let turned = step; turned <= degrees; turned += step) {
+    let low = 0;
+    let high = 1;
+    for (let i = 0; i < 24; i++) {
+      const mid = (low + high) / 2;
+      if (at(y1, y2, mid) < turned / degrees) low = mid;
+      else high = mid;
+    }
+    const time = at(x1, x2, low) * seconds;
+    if (!times.length || time - times[times.length - 1]! >= minGap) times.push(time);
+  }
+  return times;
+}
+
+/** The wheel's clicks, slowing down with it. Returns a way to cut them off. */
+export function playWheelSpin(degrees: number, seconds: number, ease: Bezier) {
+  const clicks = spinTickTimes(degrees, seconds, ease).flatMap((at) => playCaseTick(at));
+  return () => clicks.forEach((osc) => osc?.stop());
 }
 
 export function playCaseResult(profit: boolean) {
@@ -107,4 +140,50 @@ export function playCoinDing() {
 export function playWinFanfare() {
   for (const freq of [392, 494]) horn(freq, 0, 0.17, 0.07);
   for (const freq of [523, 659, 784]) horn(freq, 0.22, 1.05, 0.055);
+}
+
+/** One "уа" of a muted trombone: the tone filter opens and closes over the note. */
+function wah(freq: number, at: number, length: number, volume: number, wobble = false) {
+  if (!ctx || ctx.state !== "running") return;
+  const start = ctx.currentTime + at;
+  const end = start + length;
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+  filter.type = "lowpass";
+  filter.Q.value = 7;
+  filter.frequency.setValueAtTime(300, start);
+  filter.frequency.exponentialRampToValueAtTime(1500, start + Math.min(0.16, length / 2));
+  filter.frequency.exponentialRampToValueAtTime(380, end);
+  gain.gain.setValueAtTime(0.001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.05);
+  gain.gain.setValueAtTime(volume, start + length * 0.65);
+  gain.gain.exponentialRampToValueAtTime(0.001, end);
+  filter.connect(gain).connect(ctx.destination);
+
+  const osc = ctx.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(freq * 0.96, start);
+  osc.frequency.linearRampToValueAtTime(freq, start + 0.07);
+  osc.connect(filter);
+  if (wobble) {
+    // the long last note sags and trembles
+    osc.frequency.setValueAtTime(freq, start + length * 0.35);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.9, end);
+    const lfo = ctx.createOscillator();
+    const depth = ctx.createGain();
+    lfo.frequency.value = 5.5;
+    depth.gain.value = freq * 0.022;
+    lfo.connect(depth).connect(osc.frequency);
+    lfo.start(start + 0.2);
+    lfo.stop(end);
+  }
+  osc.start(start);
+  osc.stop(end);
+}
+
+/** Defeat "уа уа уааааа". */
+export function playLoseTrombone() {
+  wah(293.7, 0, 0.34, 0.16);
+  wah(277.2, 0.38, 0.34, 0.16);
+  wah(261.6, 0.76, 1.25, 0.17, true);
 }
