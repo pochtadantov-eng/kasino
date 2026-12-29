@@ -10,6 +10,7 @@ import {
   type GiftCollection,
   type GiftTier,
 } from "@/lib/telegramGifts";
+import { ClosedMark } from "@/components/ClosedMark";
 
 type Phase = "fly" | "boom" | "gift";
 
@@ -74,7 +75,7 @@ const TAG_SLOTS = [
   { left: "56%", top: "76%", rotate: -4 },
 ];
 
-export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
+export function RocketPlate({ onOpenGame, closed }: { onOpenGame: () => void; closed: boolean }) {
   const [phase, setPhase] = useState<Phase>("fly");
   const [progress, setProgress] = useState(0);
   const [mult, setMult] = useState(1);
@@ -90,6 +91,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
   const giftRef = useRef<OfferGift>(gift);
 
   useEffect(() => {
+    if (closed) return;
     let alive = true;
 
     function clearTimers() {
@@ -170,19 +172,20 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
       alive = false;
       clearTimers();
     };
-  }, []);
+  }, [closed]);
 
   const wobble = Math.max(0, (mult - 2.2) * 1.6);
   const passed = MILESTONES.filter((m) => mult >= m);
 
   return (
     <motion.div
-      className="preview-card banner rk"
+      className={`preview-card banner rk${closed ? " is-closed" : ""}`}
       role="button"
-      tabIndex={0}
-      onClick={onOpenGame}
+      tabIndex={closed ? -1 : 0}
+      aria-disabled={closed}
+      onClick={closed ? undefined : onOpenGame}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (!closed && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onOpenGame();
         }
@@ -299,6 +302,7 @@ export function RocketPlate({ onOpenGame }: { onOpenGame: () => void }) {
           </motion.div>
         ) : null}
       </AnimatePresence>
+      {closed ? <ClosedMark /> : null}
     </motion.div>
   );
 }

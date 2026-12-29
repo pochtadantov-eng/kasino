@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useRef, useState } from "react";
+import { ClosedMark } from "@/components/ClosedMark";
 
 const BALL_RADIUS = 11;
 const FLIGHT_MS = 4200;
@@ -20,13 +21,14 @@ function travel(t: number) {
   return u * u * (3 - 2 * u);
 }
 
-export function RoulettePlate({ onOpen }: { onOpen: () => void }) {
+export function RoulettePlate({ onOpen, closed }: { onOpen: () => void; closed: boolean }) {
   const [fireShare, setFireShare] = useState(50);
   const [winner, setWinner] = useState<"fire" | "ice" | null>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
   const ballRefs = useRef<(HTMLSpanElement | null)[]>([]);
 
   useEffect(() => {
+    if (closed) return;
     let raf = 0;
     let timer = 0;
 
@@ -76,13 +78,14 @@ export function RoulettePlate({ onOpen }: { onOpen: () => void }) {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [closed]);
 
   return (
     <button
       type="button"
-      className={`preview-card banner fi${winner ? ` is-${winner}` : ""}`}
+      className={`preview-card banner fi${winner ? ` is-${winner}` : ""}${closed ? " is-closed" : ""}`}
       onClick={onOpen}
+      disabled={closed}
     >
       <div ref={fieldRef} className="fi-field" aria-hidden>
         <div className="fi-zone fi-fire" style={{ width: `${fireShare}%` }} />
@@ -117,6 +120,7 @@ export function RoulettePlate({ onOpen }: { onOpen: () => void }) {
         </svg>
         РУЛЕТКА
       </span>
+      {closed ? <ClosedMark /> : null}
     </button>
   );
 }
