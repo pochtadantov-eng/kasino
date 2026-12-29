@@ -2,6 +2,7 @@ import { requirePlayer } from "@/lib/auth";
 import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { sql } from "@/lib/db";
 import { parseCurrency } from "@/lib/games";
+import { DEPOSIT_LIMITS } from "@/lib/limits";
 import { rateLimit } from "@/lib/rate-limit";
 import { convertStars } from "@/lib/stars";
 import { demoBillingAllowed, starsPaymentsEnabled, telegramApi } from "@/lib/telegram";
@@ -40,7 +41,8 @@ export async function POST(request: Request) {
   const liveBilling = starsPaymentsEnabled();
 
   if (currency === "stars") {
-    if (amount < 1 || amount > 1000 || !Number.isInteger(amount)) {
+    const { min, max } = DEPOSIT_LIMITS.stars;
+    if (amount < min || amount > max || !Number.isInteger(amount)) {
       return Response.json({ error: "bad_amount" }, { status: 400 });
     }
 
