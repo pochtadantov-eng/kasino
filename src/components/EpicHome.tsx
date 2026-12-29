@@ -13,6 +13,8 @@ import {
   UpgradeScene,
 } from "@/components/HubPreviews";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
+import { ClosedMark } from "@/components/ClosedMark";
+import { CLOSED } from "@/lib/closedGames";
 
 const gridVariants: Variants = {
   hidden: { opacity: 0 },
@@ -45,6 +47,7 @@ function Plate({
   title,
   sub,
   onClick,
+  closed = false,
   children,
 }: {
   className: string;
@@ -53,16 +56,18 @@ function Plate({
   title: string;
   sub: string;
   onClick: () => void;
+  closed?: boolean;
   children: ReactNode;
 }) {
   return (
     <motion.button
       type="button"
-      className={`gp ${className}`}
+      className={`gp ${className}${closed ? " is-closed" : ""}`}
       onClick={onClick}
+      disabled={closed}
       variants={plateVariants}
-      whileHover={plateHover}
-      whileTap={plateTap}
+      whileHover={closed ? undefined : plateHover}
+      whileTap={closed ? undefined : plateTap}
       transition={plateSpring}
     >
       <Backdrop symbol={symbol} />
@@ -72,6 +77,7 @@ function Plate({
         <span className="gp-title">{title}</span>
         <span className="gp-sub">{sub}</span>
       </div>
+      {closed ? <ClosedMark compact /> : null}
     </motion.button>
   );
 }
@@ -126,6 +132,7 @@ export function EpicHome({
           title="Race"
           sub="Pepe · Redo · Cat"
           onClick={() => onOpenGame("roulette")}
+          closed={CLOSED.roulette}
           badge={<span className="banner-badge is-new gp-corner">NEW</span>}
         >
           <RaceScene />
@@ -137,6 +144,7 @@ export function EpicHome({
           title="Mines"
           sub="Обходи мины"
           onClick={() => onOpenGame("dice")}
+          closed={CLOSED.dice}
         >
           <MinesScene onCrack={onCrack} />
         </Plate>
@@ -147,6 +155,7 @@ export function EpicHome({
           title="Spins"
           sub="Собирай подарки"
           onClick={() => onOpenGame("slots")}
+          closed={CLOSED.slots}
         >
           <SpinsScene />
         </Plate>
@@ -157,6 +166,7 @@ export function EpicHome({
           title="Plinko"
           sub="Выигрывай до ×10"
           onClick={() => onOpenGame("roulette")}
+          closed={CLOSED.roulette}
         >
           <PlinkoScene />
         </Plate>
@@ -178,6 +188,7 @@ export function EpicHome({
           title="Gifts"
           sub="Редкие призы"
           onClick={() => onOpenGame("dice")}
+          closed={CLOSED.dice}
         >
           <GiftsScene />
         </Plate>

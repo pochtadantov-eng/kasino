@@ -1,4 +1,5 @@
 import { isOperator } from "@/lib/admin";
+import { CLOSED } from "@/lib/closedGames";
 import { getAdminLuck } from "@/lib/adminLuck";
 import { requirePlayer } from "@/lib/auth";
 import { parseCurrency, parseStake, playDice, playRoulette, playSlots } from "@/lib/games";
@@ -28,6 +29,11 @@ export async function POST(request: Request) {
     betType?: string;
     betValue?: string | number;
   } | null;
+
+  const game = body?.game;
+  if ((game === "slots" || game === "dice" || game === "roulette") && CLOSED[game]) {
+    return Response.json({ error: "game_closed" }, { status: 403 });
+  }
 
   const currency = parseCurrency(body?.currency);
   if (!currency) return Response.json({ error: "bad_currency" }, { status: 400 });

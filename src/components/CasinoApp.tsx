@@ -9,6 +9,8 @@ import { EpicHome } from "@/components/EpicHome";
 import { LiveWinsRail } from "@/components/LiveWinsRail";
 import { ensureLiveFeedRunning } from "@/lib/liveFeedStore";
 import { RocketPlate } from "@/components/RocketPlate";
+import { LockIcon } from "@/components/ClosedMark";
+import { CLOSED } from "@/lib/closedGames";
 import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
@@ -568,7 +570,7 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "rocket" ? (
+      {tab === "rocket" && !CLOSED.rocket ? (
         <iframe
           title="Ракетка — Nova Flight"
           src="/nova_flight_v4.html"
@@ -591,12 +593,20 @@ export function CasinoApp() {
                 key={id}
                 type="button"
                 className={`btn flex-1 py-2.5 text-sm ${game === id ? "btn-purple" : "btn-soft"}`}
+                disabled={CLOSED[id]}
                 onClick={() => {
                   setGame(id);
                   setStatus("");
                 }}
               >
-                {label}
+                {CLOSED[id] ? (
+                  <span className="inline-flex items-center justify-center gap-1 opacity-50">
+                    <LockIcon />
+                    {label}
+                  </span>
+                ) : (
+                  label
+                )}
               </button>
             ))}
           </div>
@@ -896,9 +906,9 @@ function HomeScreen({
       <LiveWinsRail inTelegram={inTelegram} demo={demo} />
 
       <div className="preview-stack">
-        <RocketPlate onOpenGame={onOpenRocket} />
+        <RocketPlate onOpenGame={onOpenRocket} closed={CLOSED.rocket} />
 
-        <RoulettePlate onOpen={() => onOpenGame("roulette")} />
+        <RoulettePlate onOpen={() => onOpenGame("roulette")} closed={CLOSED.roulette} />
         <PlayHubPlate onOpen={onOpenPlayHub} />
       </div>
 

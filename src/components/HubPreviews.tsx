@@ -357,69 +357,112 @@ export function SpinsScene() {
 /* —— Plinko: the ball hops down the pegs into a multiplier —— */
 
 const MULTS = ["×0.5", "×1", "×2", "×5", "×10", "×2", "×1", "×0.5"];
-const PEG_ROWS = [12, 29, 46, 63, 80];
+/** Seven rows of bounces give eight places to land, one per multiplier. */
+const PEG_ROWS = MULTS.length - 1;
+const rowY = (row: number) => 13 + row * 13.5;
+/** Ball radius plus peg radius, in pixels. */
+const CONTACT = 7;
+const START_Y = -6;
+const SLOT_Y = 113;
+const FALL_MS = 380;
+const HOP_MS = 270;
+const LAST_MS = 340;
+/** Upward speed off a peg, pixels per hop. */
+const KICK = 14;
 
-function dropPath(slot: number) {
-  const target = ((slot + 0.5) / MULTS.length) * 100;
-  const left = ["50%"];
-  const top = [-10];
-  PEG_ROWS.forEach((row, i) => {
-    const jitter = (Math.random() < 0.5 ? -1 : 1) * 4;
-    const x = 50 + (target - 50) * ((i + 1) / (PEG_ROWS.length + 1)) + jitter;
-    left.push(`${x}%`, `${x}%`);
-    // Touch the peg, then pop up off it.
-    top.push(row - 11, row - 17);
-  });
-  left.push(`${target}%`);
-  top.push(94);
-  return { left, top };
+/** Left (-1) or right (+1) off each peg; the number of rights is the slot. */
+function bounces(slot: number) {
+  const dirs: number[] = Array.from({ length: PEG_ROWS }, (_, i) => (i < slot ? 1 : -1));
+  for (let i = dirs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [dirs[i], dirs[j]] = [dirs[j]!, dirs[i]!];
+  }
+  return dirs;
+}
+
+/**
+ * The ball centre `ms` into a drop. `x` counts half peg spacings from the
+ * middle; `peg` is the last one struck, as "row:x".
+ */
+function ballAt(dirs: number[], ms: number) {
+  if (ms < FALL_MS) {
+    const t = ms / FALL_MS;
+    return { x: 0, y: START_Y + (rowY(0) - CONTACT - START_Y) * t * t, peg: "", done: false };
+  }
+  const last = PEG_ROWS - 1;
+  const row = Math.min(last, Math.floor((ms - FALL_MS) / HOP_MS));
+  const t = Math.min(1, (ms - FALL_MS - row * HOP_MS) / (row === last ? LAST_MS : HOP_MS));
+  const x = dirs.slice(0, row).reduce((sum, dir) => sum + dir, 0);
+  const y = rowY(row) - CONTACT;
+  const drop = (row === last ? SLOT_Y : rowY(row + 1) - CONTACT) - y;
+  return {
+    // sideways fast at first, so the ball clears the peg it just struck
+    x: x + dirs[row]! * (1 - Math.pow(1 - t, 1.6)),
+    y: y - KICK * t + (drop + KICK) * t * t,
+    peg: `${row}:${x}`,
+    done: row === last && t >= 1,
+  };
 }
 
 export function PlinkoScene() {
-  const [drop, setDrop] = useState<{ n: number; slot: number; path: ReturnType<typeof dropPath> } | null>(null);
-  const [landed, setLanded] = useState(false);
+  const [peg, setPeg] = useState("");
+  const [hit, setHit] = useState<number | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const ballRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    let alive = true;
-    let n = 0;
-    async function loop() {
-      while (alive) {
-        const slot = Math.floor(Math.random() * MULTS.length);
-        setLanded(false);
-        setDrop({ n: (n += 1), slot, path: dropPath(slot) });
-        await wait(2300);
-        if (!alive) return;
-        setLanded(true);
-        await wait(1100);
-      }
+    let raf = 0;
+    let timer = 0;
+
+    function drop() {
+      const slot = Math.floor(Math.random() * MULTS.length);
+      const dirs = bounces(slot);
+      let started = 0;
+      setHit(null);
+      setPeg("");
+      const tick = (now: number) => {
+        if (!started) started = now;
+        const at = ballAt(dirs, now - started);
+        const half = (boardRef.current?.clientWidth ?? 0) / (MULTS.length * 2);
+        if (ballRef.current) {
+          ballRef.current.style.transform = `translate(${at.x * half}px, ${at.y}px)`;
+        }
+        setPeg(at.peg);
+        if (!at.done) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        setHit(slot);
+        timer = window.setTimeout(drop, 1100);
+      };
+      raf = requestAnimationFrame(tick);
     }
-    void loop();
+
+    drop();
     return () => {
-      alive = false;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
     };
   }, []);
 
   return (
-    <div className="gp-plinko" aria-hidden>
-      {PEG_ROWS.map((y, row) => (
-        <div key={y} className="gp-plinko-row" style={{ top: y }}>
-          {Array.from({ length: row + 3 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-      ))}
-      {drop ? (
-        <motion.span
-          key={drop.n}
-          className="gp-plinko-ball"
-          initial={{ left: "50%", top: -10 }}
-          animate={drop.path}
-          transition={{ duration: 2.2, ease: "easeInOut" }}
-        />
-      ) : null}
+    <div ref={boardRef} className="gp-plinko" aria-hidden>
+      {Array.from({ length: PEG_ROWS }, (_, row) =>
+        Array.from({ length: row + 3 }, (_, i) => {
+          const x = 2 * i - (row + 2);
+          return (
+            <i
+              key={`${row}:${x}`}
+              className={`gp-peg${peg === `${row}:${x}` ? " is-hit" : ""}`}
+              style={{ left: `${50 + x * (50 / MULTS.length)}%`, top: rowY(row) }}
+            />
+          );
+        }),
+      )}
+      <span ref={ballRef} className="gp-plinko-ball" />
       <div className="gp-plinko-mults">
         {MULTS.map((mult, i) => (
-          <b key={i} data-mult={mult} className={landed && drop?.slot === i ? "is-hit" : ""}>
+          <b key={i} data-mult={mult} className={hit === i ? "is-hit" : ""}>
             {mult}
           </b>
         ))}
