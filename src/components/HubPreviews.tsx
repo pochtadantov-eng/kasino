@@ -1,0 +1,495 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element */
+
+import { motion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { NftCut } from "@/components/NftCut";
+
+const art = (slug: string) => `/art/gifts/${slug}.webp`;
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+/** Turn a wheel or needle forward by whole turns so it stops at `angle`. */
+function spinTo(current: number, angle: number, turns: number) {
+  return current - (current % 360) + turns * 360 + angle;
+}
+
+function Art({ slug, className }: { slug: string; className?: string }) {
+  return <img src={art(slug)} alt="" className={className} decoding="async" draggable={false} />;
+}
+
+/* —— Backdrop: rings of small symbols, as on a Telegram collectible —— */
+
+const SYMBOLS = {
+  up: "M12 3 3 13h5v8h8v-8h5L12 3Z",
+  flag: "M5 2h2v20H5V2Zm3 1h11l-3 4.5 3 4.5H8V3Z",
+  gem: "M6 3h12l4 6-10 12L2 9l4-6Z",
+  star: "m12 2 3 6.6 7 .8-5.2 4.8 1.4 7L12 17.7 5.8 21.2l1.4-7L2 9.4l7-.8L12 2Z",
+  dot: "M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Z",
+  gift: "M3 8h18v4H3V8Zm2 5h6v8H5v-8Zm8 0h6v8h-6v-8ZM8 2c2 0 3.4 2 4 4 .6-2 2-4 4-4a2.5 2.5 0 0 1 0 5H8a2.5 2.5 0 0 1 0-5Z",
+  heart: "M12 21C5 16 2 12.500 2 8.500 2 5.500 4.300 3 7.200 3c2 0 3.700 1 4.800 2.700C13.100 4 14.800 3 16.800 3 19.700 3 22 5.500 22 8.500c0 4-3 7.500-10 12.500Z",
+} as const;
+
+const RINGS = [
+  { radius: 46, count: 8, size: 13, opacity: 0.3 },
+  { radius: 74, count: 12, size: 11, opacity: 0.2 },
+  { radius: 104, count: 16, size: 10, opacity: 0.11 },
+];
+
+export function Backdrop({ symbol }: { symbol: keyof typeof SYMBOLS }) {
+  return (
+    <svg className="gp-pattern" viewBox="-130 -130 260 260" aria-hidden>
+      {RINGS.map((ring, r) =>
+        Array.from({ length: ring.count }, (_, i) => {
+          const a = ((i + (r % 2) / 2) / ring.count) * Math.PI * 2;
+          const x = (Math.cos(a) * ring.radius - ring.size / 2).toFixed(2);
+          const y = (Math.sin(a) * ring.radius - ring.size / 2).toFixed(2);
+          return (
+            <path
+              key={`${r}-${i}`}
+              d={SYMBOLS[symbol]}
+              opacity={ring.opacity}
+              transform={`translate(${x} ${y}) scale(${(ring.size / 24).toFixed(3)})`}
+            />
+          );
+        }),
+      )}
+    </svg>
+  );
+}
+
+export function Sparks() {
+  return (
+    <>
+      <i className="gp-spark s1" />
+      <i className="gp-spark s2" />
+      <i className="gp-spark s3" />
+    </>
+  );
+}
+
+/* —— Upgrade: a needle decides whether the gift turns into a better one —— */
+
+const UPGRADE_CHANCE = 28;
+const ARC_SPAN = (UPGRADE_CHANCE / 100) * 360;
+const ARC_START = 180 - ARC_SPAN / 2;
+
+function arcPoint(deg: number, r: number) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return `${(60 + r * Math.cos(a)).toFixed(2)} ${(60 + r * Math.sin(a)).toFixed(2)}`;
+}
+
+export function UpgradeScene() {
+  const [needle, setNeedle] = useState(0);
+  const [outcome, setOutcome] = useState<"idle" | "spin" | "win" | "lose">("idle");
+
+  useEffect(() => {
+    let alive = true;
+    let angle = 0;
+    async function loop() {
+      while (alive) {
+        setOutcome("idle");
+        await wait(900);
+        if (!alive) return;
+        const win = Math.random() < 0.45;
+        // Stay a few degrees clear of the arc's edges so the result reads at a glance.
+        const land = win
+          ? ARC_START + 6 + Math.random() * (ARC_SPAN - 12)
+          : (ARC_START + ARC_SPAN + 8 + Math.random() * (360 - ARC_SPAN - 16)) % 360;
+        angle = spinTo(angle, land, 3);
+        setOutcome("spin");
+        setNeedle(angle);
+        await wait(2500);
+        if (!alive) return;
+        setOutcome(win ? "win" : "lose");
+        await wait(1900);
+      }
+    }
+    void loop();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <div className={`gp-upg is-${outcome}`} aria-hidden>
+      <svg viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="52" className="gp-upg-track" />
+        <circle cx="60" cy="60" r="52" className="gp-upg-ticks" />
+        <path
+          className="gp-upg-arc"
+          d={`M ${arcPoint(ARC_START, 52)} A 52 52 0 0 1 ${arcPoint(ARC_START + ARC_SPAN, 52)}`}
+        />
+        <g className="gp-upg-needle" style={{ transform: `rotate(${needle}deg)` }}>
+          {/* Stays inside the ring: its outer edge is 58.5 from the centre. */}
+          <polygon points="60,18 52,4 68,4" />
+        </g>
+      </svg>
+      <div className="gp-upg-core">
+        <NftCut slug="nekohelmet" nftId={128} animated className="gp-upg-gift is-source" />
+        <NftCut slug="swisswatch" nftId={12} className="gp-upg-gift is-target" />
+      </div>
+      <b className="gp-upg-pct">{UPGRADE_CHANCE}%</b>
+      <Sparks />
+    </div>
+  );
+}
+
+/* —— Race: three gifts run to the flag —— */
+
+const RUNNERS = ["plushpepe", "resistancedog", "scaredcat"];
+
+export function RaceScene() {
+  const [progress, setProgress] = useState([0, 0, 0]);
+  const [winner, setWinner] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let raf = 0;
+    let start = 0;
+    let duration = 0;
+    let holdUntil = 0;
+    let target = 0;
+    let bias = [1, 1, 1];
+
+    function begin() {
+      start = performance.now();
+      duration = 4800 + Math.random() * 2200;
+      target = Math.floor(Math.random() * 3);
+      bias = [0, 1, 2].map((i) => (i === target ? 1 : 0.74 + Math.random() * 0.18));
+      holdUntil = 0;
+      setWinner(null);
+      setProgress([0, 0, 0]);
+    }
+
+    function tick(now: number) {
+      if (!alive) return;
+      raf = requestAnimationFrame(tick);
+      if (holdUntil) {
+        if (now >= holdUntil) begin();
+        return;
+      }
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      // Runners trade the lead on the way; the wobble dies out before the finish.
+      setProgress(
+        bias.map((b, i) => {
+          const surge = Math.sin(t * 9 + i * 2.1) * 0.07 * (1 - t);
+          return Math.max(0, Math.min(1, t * b + surge * Math.min(1, t * 4)));
+        }),
+      );
+      if (t >= 1) {
+        setWinner(target);
+        holdUntil = now + 1800;
+      }
+    }
+
+    begin();
+    raf = requestAnimationFrame(tick);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return (
+    <div className="gp-race" aria-hidden>
+      <span className="gp-race-finish" />
+      {RUNNERS.map((slug, i) => (
+        <div key={slug} className={`gp-race-lane${winner === i ? " is-win" : ""}`}>
+          <span
+            className={`gp-race-runner${winner === null ? " is-running" : ""}`}
+            style={{ left: `calc((100% - 40px) * ${progress[i]})` }}
+          >
+            {/* The cat is drawn facing left; turn it towards the finish. */}
+            <Art slug={slug} className={slug === "scaredcat" ? "is-flipped" : undefined} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* —— Mines: tiles flip to gifts until a skull turns up —— */
+
+const MINE_PRIZES = ["diamondring", "astralshard", "preciouspeach", "heartlocket"];
+
+export function MinesScene({ onCrack }: { onCrack: (cracked: boolean) => void }) {
+  const [opened, setOpened] = useState<Record<number, string>>({});
+  const bombRef = useRef(4);
+  const countRef = useRef(0);
+  const crackedRef = useRef(false);
+
+  const reset = useCallback(() => {
+    bombRef.current = Math.floor(Math.random() * 9);
+    countRef.current = 0;
+    crackedRef.current = false;
+    setOpened({});
+    onCrack(false);
+  }, [onCrack]);
+
+  const reveal = useCallback(
+    (idx: number, boom: boolean) => {
+      const prize = boom ? "bomb" : MINE_PRIZES[countRef.current % MINE_PRIZES.length]!;
+      setOpened((prev) => ({ ...prev, [idx]: prize }));
+      if (boom) {
+        crackedRef.current = true;
+        onCrack(true);
+      }
+    },
+    [onCrack],
+  );
+
+  useEffect(() => {
+    let alive = true;
+    async function demo() {
+      while (alive) {
+        reset();
+        await wait(800);
+        const order = [...Array(9).keys()].sort(() => Math.random() - 0.5);
+        for (const idx of order) {
+          if (!alive || crackedRef.current) break;
+          await wait(520 + Math.random() * 280);
+          if (!alive) return;
+          countRef.current += 1;
+          reveal(idx, idx === bombRef.current && countRef.current >= 2);
+        }
+        await wait(1800);
+      }
+    }
+    void demo();
+    return () => {
+      alive = false;
+    };
+  }, [reset, reveal]);
+
+  function openTile(e: MouseEvent, idx: number) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (crackedRef.current || opened[idx]) return;
+    countRef.current += 1;
+    reveal(idx, idx === bombRef.current || countRef.current >= 4);
+  }
+
+  return (
+    <div className="gp-mines">
+      {Array.from({ length: 9 }, (_, i) => {
+        const kind = opened[i];
+        return (
+          // A span, not a button: the whole plate is already one.
+          <span
+            key={i}
+            className={`gp-mine${kind ? (kind === "bomb" ? " is-bomb" : " is-open") : ""}`}
+            onClick={(e) => openTile(e, i)}
+          >
+            {kind ? <Art slug={kind === "bomb" ? "electricskull" : kind} /> : null}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/* —— Spins: a lit wheel with eight gifts —— */
+
+const WHEEL = [
+  "lolpop",
+  "toybear",
+  "evileye",
+  "lovepotion",
+  "stellarrocket",
+  "diamondring",
+  "kissedfrog",
+  "crystalball",
+];
+
+export function SpinsScene() {
+  const [rot, setRot] = useState(0);
+  const [hit, setHit] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let angle = 0;
+    async function loop() {
+      while (alive) {
+        setHit(null);
+        await wait(500);
+        if (!alive) return;
+        const prize = Math.floor(Math.random() * WHEEL.length);
+        angle = spinTo(angle, (360 - (prize * 360) / WHEEL.length) % 360, 4);
+        setRot(angle);
+        await wait(3100);
+        if (!alive) return;
+        setHit(prize);
+        await wait(1800);
+      }
+    }
+    void loop();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <div className={`gp-spins${hit === null ? "" : " is-hit"}`} aria-hidden>
+      <div className="gp-spins-wheel" style={{ transform: `rotate(${rot}deg)` }}>
+        {WHEEL.map((slug, i) => (
+          <span key={slug} style={{ transform: `rotate(${i * 45}deg) translateY(-42px)` }}>
+            <Art slug={slug} />
+          </span>
+        ))}
+      </div>
+      {Array.from({ length: 12 }, (_, i) => (
+        <i key={i} className="gp-spins-bulb" style={{ transform: `rotate(${i * 30 + 15}deg) translateY(-62px)` }} />
+      ))}
+      <b className="gp-spins-pointer" />
+      <span className="gp-spins-hub">
+        {hit === null ? <em>★</em> : <Art slug={WHEEL[hit]!} />}
+      </span>
+    </div>
+  );
+}
+
+/* —— Plinko: the ball hops down the pegs into a multiplier —— */
+
+const MULTS = ["×0.5", "×1", "×2", "×5", "×10", "×2", "×1", "×0.5"];
+const PEG_ROWS = [12, 29, 46, 63, 80];
+
+function dropPath(slot: number) {
+  const target = ((slot + 0.5) / MULTS.length) * 100;
+  const left = ["50%"];
+  const top = [-10];
+  PEG_ROWS.forEach((row, i) => {
+    const jitter = (Math.random() < 0.5 ? -1 : 1) * 4;
+    const x = 50 + (target - 50) * ((i + 1) / (PEG_ROWS.length + 1)) + jitter;
+    left.push(`${x}%`, `${x}%`);
+    // Touch the peg, then pop up off it.
+    top.push(row - 11, row - 17);
+  });
+  left.push(`${target}%`);
+  top.push(94);
+  return { left, top };
+}
+
+export function PlinkoScene() {
+  const [drop, setDrop] = useState<{ n: number; slot: number; path: ReturnType<typeof dropPath> } | null>(null);
+  const [landed, setLanded] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    let n = 0;
+    async function loop() {
+      while (alive) {
+        const slot = Math.floor(Math.random() * MULTS.length);
+        setLanded(false);
+        setDrop({ n: (n += 1), slot, path: dropPath(slot) });
+        await wait(2300);
+        if (!alive) return;
+        setLanded(true);
+        await wait(1100);
+      }
+    }
+    void loop();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <div className="gp-plinko" aria-hidden>
+      {PEG_ROWS.map((y, row) => (
+        <div key={y} className="gp-plinko-row" style={{ top: y }}>
+          {Array.from({ length: row + 3 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      ))}
+      {drop ? (
+        <motion.span
+          key={drop.n}
+          className="gp-plinko-ball"
+          initial={{ left: "50%", top: -10 }}
+          animate={drop.path}
+          transition={{ duration: 2.2, ease: "easeInOut" }}
+        />
+      ) : null}
+      <div className="gp-plinko-mults">
+        {MULTS.map((mult, i) => (
+          <b key={i} data-mult={mult} className={landed && drop?.slot === i ? "is-hit" : ""}>
+            {mult}
+          </b>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* —— Cases: the box opens and a different gift comes out —— */
+
+const CASE_PRIZES = ["homemadecake", "lovepotion", "plushpepe", "genielamp", "swisswatch"];
+
+export function CasesScene() {
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    async function loop() {
+      while (alive) {
+        await wait(800);
+        if (!alive) return;
+        setOpen(true);
+        await wait(1900);
+        if (!alive) return;
+        setOpen(false);
+        await wait(450);
+        if (!alive) return;
+        setIndex((i) => (i + 1) % CASE_PRIZES.length);
+      }
+    }
+    void loop();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <div className={`gp-case${open ? " is-open" : ""}`} aria-hidden>
+      <span className="gp-rays" />
+      <Art slug={CASE_PRIZES[index]!} className="gp-case-prize" />
+      <svg viewBox="0 0 100 100" className="gp-case-box">
+        <g className="gp-case-body">
+          <rect x="17" y="58" width="66" height="38" rx="7" fill="#ff5d8f" />
+          <rect x="17" y="58" width="66" height="9" fill="#c92c62" />
+          <rect x="43" y="58" width="14" height="38" fill="#ffd23f" />
+          <rect x="17" y="58" width="66" height="38" rx="7" fill="none" />
+        </g>
+        <g className="gp-case-lid">
+          <path d="M50 44C38 28 24 36 34 44ZM50 44c12-16 26-8 16 0Z" fill="#ffd23f" />
+          <rect x="11" y="44" width="78" height="17" rx="6" fill="#ff7aa6" />
+          <rect x="43" y="44" width="14" height="17" fill="#ffe27a" />
+        </g>
+      </svg>
+      <Sparks />
+    </div>
+  );
+}
+
+/* —— Gifts: a collectible with a few others floating round it —— */
+
+export function GiftsScene() {
+  return (
+    <div className="gp-gifts" aria-hidden>
+      <span className="gp-rays" />
+      <NftCut slug="heartlocket" nftId={64} animated className="gp-gifts-hero" />
+      <Art slug="diamondring" className="gp-gifts-orbit a" />
+      <Art slug="preciouspeach" className="gp-gifts-orbit b" />
+      <Art slug="signetring" className="gp-gifts-orbit c" />
+      <Sparks />
+    </div>
+  );
+}
