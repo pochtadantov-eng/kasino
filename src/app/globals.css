@@ -3145,10 +3145,10 @@ button.drop:active { transform: scale(0.98); }
 }
 
 /* rarity colour, shared by the roll and the prize list */
-.case-tile.is-loss, .case-prize.is-loss { --tier: #7c8499; }
-.case-tile.is-profit, .case-prize.is-profit { --tier: #2fd673; }
-.case-tile.is-rare, .case-prize.is-rare { --tier: #c455ff; }
-.case-tile.is-jackpot, .case-prize.is-jackpot { --tier: #ffb81f; }
+.case-tile.is-loss, .case-prize.is-loss, .case-win.is-loss { --tier: #7c8499; }
+.case-tile.is-profit, .case-prize.is-profit, .case-win.is-profit { --tier: #2fd673; }
+.case-tile.is-rare, .case-prize.is-rare, .case-win.is-rare { --tier: #c455ff; }
+.case-tile.is-jackpot, .case-prize.is-jackpot, .case-win.is-jackpot { --tier: #ffb81f; }
 
 .case-tile {
   flex: 0 0 104px;
@@ -3172,19 +3172,13 @@ button.drop:active { transform: scale(0.98); }
 }
 
 .case-tile-img {
+  display: block;
   width: 74px;
   height: 74px;
   object-fit: contain;
   font-size: 46px;
   text-align: center;
   filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.45));
-}
-
-.case-tile-ton {
-  display: grid;
-  place-items: center;
-  width: 74px;
-  height: 74px;
 }
 
 .case-tile-val {
@@ -3262,7 +3256,8 @@ button.drop:active { transform: scale(0.98); }
   height: 70px;
 }
 
-.case-prize-icon img {
+.case-prize-icon img,
+.case-prize-icon svg {
   width: 70px;
   height: 70px;
   object-fit: contain;
@@ -3280,6 +3275,54 @@ button.drop:active { transform: scale(0.98); }
   color: var(--muted);
 }
 
+.case-win {
+  margin: 10px 0 14px;
+  text-align: center;
+}
+
+.case-win-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 210px;
+  overflow: hidden;
+  isolation: isolate;
+  margin-bottom: 10px;
+  border-radius: 20px;
+  border: 1.5px solid color-mix(in srgb, var(--tier) 70%, transparent);
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--tier) 85%, #fff) 0%, color-mix(in srgb, var(--tier) 45%, transparent) 30%, transparent 70%),
+    #14141c;
+}
+
+.case-win-stage .case-rays {
+  width: 420px;
+  height: 420px;
+  margin: -210px 0 0 -210px;
+}
+
+.case-win-item {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 164px;
+  height: 164px;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 12px rgba(0, 0, 0, 0.45));
+  animation: case-pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+.case-win-item.is-coin {
+  width: 140px;
+  height: 140px;
+  animation: case-pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both, drop-float 2.6s 0.5s ease-in-out infinite;
+}
+
+@keyframes case-pop {
+  from { scale: 0.3; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
+
 @keyframes case-land {
   from { transform: scale(1); }
   to { transform: scale(1.09); }
@@ -3295,26 +3338,11 @@ button.drop:active { transform: scale(0.98); }
   padding: 0;
 }
 
-.case-result-ton {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 1.6;
-}
-
 .case-modal {
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
 }
 
-.case-modal .case-result-ton {
-  margin: 12px auto 0;
-  width: 132px;
-  height: 132px;
-  aspect-ratio: auto;
-  border-radius: 16px;
-  background: #0d0d12;
-}
 
 /* ---------- Gift Lottie ---------- */
 .gift-lottie {

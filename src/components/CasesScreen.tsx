@@ -2,7 +2,9 @@
 
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GiftLottie, GiftStill } from "@/components/GiftLottie";
+import { loadAnimationJson } from "@/components/GiftLottie";
+import { GiftCut, NftCut } from "@/components/NftCut";
+import { TonCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
 import {
   isCaseSoundMuted,
@@ -17,7 +19,6 @@ import { formatTon } from "@/lib/upgradeOdds";
 import {
   GIFT_COLLECTIONS,
   giftImageUrl,
-  sharpenGiftUrl,
 } from "@/lib/telegramGifts";
 import type { SessionPlayer } from "@/lib/types";
 
@@ -56,6 +57,8 @@ type Tile = {
   value: number;
   profit: boolean;
   slug?: string;
+  /** Set on the won item only, so the roll shows that exact collectible. */
+  nftId?: number;
 };
 
 const TILE_W = 104;
@@ -73,28 +76,6 @@ function rarity(value: number, price: number): Rarity {
   if (value >= price * 8) return "jackpot";
   if (value >= price * 2.5) return "rare";
   return value > price ? "profit" : "loss";
-}
-
-/** The gift without its backdrop; falls back to the Fragment picture. */
-function GiftCut({ slug, className }: { slug: string; className?: string }) {
-  const [step, setStep] = useState(0);
-  if (step > 1) {
-    return (
-      <span className={className} aria-hidden>
-        🎁
-      </span>
-    );
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={step === 0 ? `/art/gifts/${slug}.webp` : giftImageUrl(slug, 12, "medium")}
-      alt=""
-      className={className}
-      decoding="async"
-      onError={() => setStep(step + 1)}
-    />
-  );
 }
 
 function pickPrize(prizes: CasePrize[]): CasePrize {
@@ -120,6 +101,7 @@ function buildStrip(c: ApiCase, winner: OpenPrize | null): Tile[] {
         value: winner.value,
         profit: winner.profit,
         slug: winner.gift?.slug,
+        nftId: winner.gift?.nftId,
       });
     } else {
       tiles.push(tileForPrize(pickPrize(c.prizes), c.price, `t-${i}`));
@@ -138,12 +120,12 @@ function pct(n: number): string {
 function PrizeTile({ tile, price, landed }: { tile: Tile; price: number; landed: boolean }) {
   return (
     <div className={`case-tile is-${rarity(tile.value, price)}${landed ? " is-landed" : ""}`}>
-      {tile.kind === "gift" && tile.slug ? (
-        <GiftCut slug={tile.slug} className="case-tile-img" />
+      {tile.kind !== "gift" || !tile.slug ? (
+        <TonCoin className="case-tile-img" />
+      ) : tile.nftId ? (
+        <NftCut slug={tile.slug} nftId={tile.nftId} className="case-tile-img" />
       ) : (
-        <span className="case-tile-ton">
-          <TonIcon size={46} />
-        </span>
+        <GiftCut slug={tile.slug} className="case-tile-img" />
       )}
       <span className="case-tile-val">{formatTon(tile.value)}</span>
     </div>
@@ -386,6 +368,14 @@ export function CasesScreen({
         claimed,
       };
 
+      // Have the won item ready before the roll reaches it (don't stall on a slow network).
+      if (data.prize.gift) {
+        await Promise.race([
+          loadAnimationJson(data.prize.gift.slug, data.prize.gift.nftId),
+          new Promise((resolve) => window.setTimeout(resolve, 2500)),
+        ]);
+      }
+
       const tiles = buildStrip(selected, data.prize);
       setAnimate(false);
       setShift(0);
@@ -590,19 +580,20 @@ export function CasesScreen({
                     ? outcome.prize.gift.name
                     : `${formatTon(outcome.prize.value)} TON`}
                 </h3>
-                <div className="upgrade-win-card">
-                  {outcome.prize.gift ? (
-                    <GiftLottie
-                      slug={outcome.prize.gift.slug}
-                      nftId={outcome.prize.gift.nftId}
-                      imageUrl={outcome.prize.gift.imageUrl}
-                      className="upgrade-win-img"
-                    />
-                  ) : (
-                    <span className="case-result-ton">
-                      <TonIcon size={72} />
-                    </span>
-                  )}
+                <div className={`case-win is-${rarity(outcome.prize.value, outcome.price)}`}>
+                  <div className="case-win-stage">
+                    <span className="case-rays" />
+                    {outcome.prize.gift ? (
+                      <NftCut
+                        slug={outcome.prize.gift.slug}
+                        nftId={outcome.prize.gift.nftId}
+                        animated
+                        className="case-win-item"
+                      />
+                    ) : (
+                      <TonCoin className="case-win-item is-coin" />
+                    )}
+                  </div>
                   <div className="upgrade-win-meta">
                     <span className="upgrade-win-model">
                       {outcome.prize.gift
@@ -668,7 +659,7 @@ function PrizeRow({ prize, price }: { prize: CasePrize; price: number }) {
         {prize.kind === "gift" && prize.slug ? (
           <GiftCut slug={prize.slug} />
         ) : (
-          <TonIcon size={40} />
+          <TonCoin />
         )}
       </span>
       <span className="case-prize-val">{formatTon(prize.value)} TON</span>

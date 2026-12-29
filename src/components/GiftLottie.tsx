@@ -11,14 +11,14 @@ type LottieModule = typeof import("lottie-web/build/player/lottie_light");
 const jsonCache = new Map<string, Promise<unknown | null>>();
 let lottiePromise: Promise<LottieModule["default"]> | null = null;
 
-function loadLottie() {
+export function loadLottie() {
   lottiePromise ??= import("lottie-web/build/player/lottie_light").then(
     (m) => m.default,
   );
   return lottiePromise;
 }
 
-function loadAnimationJson(
+export function loadAnimationJson(
   slug: string,
   nftId: number,
 ): Promise<unknown | null> {
