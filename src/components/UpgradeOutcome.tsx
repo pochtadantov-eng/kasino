@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { GiftLottie } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
-import { isCaseSoundMuted, playCoinDing, playWinFanfare } from "@/lib/caseSound";
+import { isCaseSoundMuted, playCoinDing, playLoseTrombone, playWinFanfare } from "@/lib/caseSound";
 import type { ClaimedGift } from "@/lib/claimedGifts";
 import { giftImageFallbacks } from "@/lib/telegramGifts";
 import { formatTon } from "@/lib/upgradeOdds";
@@ -78,13 +78,31 @@ function makeShards(): Shard[] {
   return shards;
 }
 
+/** Where the staked gift stood on the screen: its centre and width. */
+export type GiftSpot = { x: number; y: number; size: number };
+
+/** The card's starting transform that lays its picture exactly over that spot. */
+function liftOff(spot: GiftSpot | undefined) {
+  if (!spot) return { x: 0, y: -40, scale: 0.5, opacity: 0 };
+  const scale = spot.size / W;
+  return {
+    x: spot.x - window.innerWidth / 2,
+    // the picture sits above the card's middle
+    y: spot.y - window.innerHeight / 2 - (scale * (W - H)) / 2,
+    scale,
+    opacity: 1,
+  };
+}
+
 export function UpgradeOutcome({
   kind,
   gift,
   ton,
   chance,
+  from,
   onDone,
 }: {
+  from?: GiftSpot;
   kind: "win" | "lose";
   gift: ClaimedGift;
   ton: number;
@@ -94,6 +112,7 @@ export function UpgradeOutcome({
   const win = kind === "win";
   const [step, setStep] = useState(0);
   const [shards] = useState(makeShards);
+  const [start] = useState(() => liftOff(from));
   const [art, setArt] = useState("");
   const [artIndex, setArtIndex] = useState(0);
   const [flight, setFlight] = useState({ x: 0, y: 0 });
@@ -133,19 +152,21 @@ export function UpgradeOutcome({
         done.current();
       });
     } else {
-      at(380, () => {
+      // the gift reaches the middle first; each "уа" then lands with a blow
+      at(500, () => {
+        if (!isCaseSoundMuted()) playLoseTrombone();
         setStep(1);
         buzz("light");
       });
-      at(700, () => {
+      at(880, () => {
         setStep(2);
         buzz("medium");
       });
-      at(1020, () => {
+      at(1260, () => {
         setStep(3);
         buzz("heavy");
       });
-      at(1900, () => done.current());
+      at(2200, () => done.current());
     }
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [win]);
@@ -198,10 +219,10 @@ export function UpgradeOutcome({
         ) : step < 3 ? (
           <motion.div
             className={`uo-card${step ? " is-hurt" : ""}`}
-            initial={{ scale: 0.5, y: -40, opacity: 0 }}
+            initial={start}
             // a harder shake with every crack
             animate={{ scale: 1, y: 0, opacity: 1, x: step ? [0, -9 * step, 8 * step, -5 * step, 0] : 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: step ? 0.25 : 0.45, ease: [0.3, 0.75, 0.3, 1] }}
           >
             <img
               className="uo-art"

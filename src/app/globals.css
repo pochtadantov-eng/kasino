@@ -1900,11 +1900,10 @@ body {
 .uw-needle {
   transform-box: view-box;
   transform-origin: 150px 150px;
-  transition: transform 0.35s ease;
+  transition-property: transform;
   will-change: transform;
   filter: drop-shadow(0 0 6px rgba(167, 139, 250, 0.95));
 }
-.uw.is-spinning .uw-needle { transition-timing-function: cubic-bezier(0.1, 0.7, 0.08, 1); }
 .uw-core {
   position: absolute;
   inset: 18.5%;
@@ -2144,7 +2143,10 @@ body {
   background: #191525;
   box-shadow: 0 0 0 2px #4ade80, 0 0 44px rgba(74, 222, 128, 0.5);
 }
-.uo.is-lose .uo-card { box-shadow: 0 0 0 2px #a78bfa, 0 20px 50px rgba(0, 0, 0, 0.6); }
+.uo.is-lose .uo-card { box-shadow: 0 0 0 2px #a78bfa, 0 20px 50px rgba(0, 0, 0, 0.6); animation: uo-land 0.45s backwards; }
+/* the frame and caption appear once the gift has arrived */
+@keyframes uo-land { from, 45% { background: transparent; box-shadow: none; } }
+.uo.is-lose .uo-meta { animation: upgrade-win-fade 0.22s 0.26s backwards; }
 .uo.is-lose .uo-card.is-hurt { box-shadow: 0 0 0 2px #f87171, 0 0 40px rgba(248, 113, 113, 0.5); }
 .uo-art { flex: none; width: 224px; height: 224px; object-fit: cover; }
 .uo-meta { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; }
