@@ -116,8 +116,8 @@ function randInt(min: number, max: number) {
 
 function pickTier(): GiftTier {
   const r = Math.random();
-  if (r < 0.82) return "common";
-  if (r < 0.96) return "mid";
+  if (r < 0.91) return "common";
+  if (r < 0.99) return "mid";
   return "rare";
 }
 
