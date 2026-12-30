@@ -235,12 +235,15 @@ body {
   padding: 0;
   position: relative;
   overflow: hidden;
-  border: 0;
-  background: linear-gradient(160deg, #1e3a5f, #0f172a);
+  border: 1px solid rgba(255,255,255,.16);
+  background: linear-gradient(145deg, #1b7c61 0%, #14504c 42%, #102b3c 100%);
+  box-shadow: 0 7px 16px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.18);
 }
 
 .live-win-gift {
-  background: #152033;
+  background:
+    radial-gradient(circle at 22% 12%, rgba(255,255,255,.34), transparent 28%),
+    linear-gradient(145deg, #67d88a 0%, #258f78 46%, #17615e 100%);
 }
 
 .live-win-media {
@@ -260,6 +263,15 @@ body {
   image-rendering: auto;
   -webkit-backface-visibility: hidden;
   transform: translateZ(0);
+}
+
+.live-win-gift .live-win-img {
+  padding: 3px;
+  filter: drop-shadow(0 5px 7px rgba(0,0,0,.38));
+}
+
+.live-win-ton {
+  background: radial-gradient(circle at 35% 22%, rgba(80,190,255,.7), transparent 35%), linear-gradient(145deg,#1765b4,#12346c);
 }
 
 .live-win-icon-wrap {
