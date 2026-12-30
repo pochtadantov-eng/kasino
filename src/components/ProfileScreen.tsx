@@ -23,6 +23,25 @@ function Stat({ label, value, ton }: { label: string; value: string; ton?: boole
 export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () => void; onOpenRewards: () => void }) {
   const [data, setData] = useState<ProfileData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [openLevel, setOpenLevel] = useState<number | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [claimNote, setClaimNote] = useState("");
+
+  async function claimPlaybonus() {
+    setClaiming(true);
+    try {
+      const res = await fetch("/api/profile/playbonus", { method: "POST" });
+      const body = (await res.json().catch(() => null)) as { amount?: number } | null;
+      if (res.ok && body?.amount) {
+        setClaimNote(`Зачислено ${num(body.amount)} TON`);
+        setData((d) => (d ? { ...d, playbonus: { ...d.playbonus, pending: 0 } } : d));
+      } else setClaimNote("Пока нечего забирать");
+    } catch {
+      setClaimNote("Сеть недоступна");
+    } finally {
+      setClaiming(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -80,6 +99,28 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
         </p>
       </div>
 
+      <div className="pf-bonus">
+        <div className="pf-bonus-head">
+          <b>PLAYBONUS</b>
+          <small>{data.playbonus.rate > 0 ? `${data.playbonus.rate}% от ваших ставок` : "откроется на уровне «Серебро»"}</small>
+        </div>
+        <div className="pf-bonus-sum">
+          {num(data.playbonus.pending)} <TonIcon size={22} />
+        </div>
+        <button
+          type="button"
+          className="btn btn-purple w-full py-3 text-sm"
+          disabled={claiming || !data.playbonus.open || data.playbonus.pending < 0.01}
+          onClick={() => void claimPlaybonus()}
+        >
+          {data.playbonus.open ? "Забрать" : "Скоро: откроется вместе с «Наградами»"}
+        </button>
+        {claimNote ? <p className="pf-bonus-note">{claimNote}</p> : null}
+        <p className="pf-bonus-note">
+          Копится сам с каждой ставки в TON, включая кейсы и апгрейды. Чем выше уровень, тем больше процент.
+        </p>
+      </div>
+
       <div className="pf-grid">
         <Stat label="Пополнено" value={num(data.deposited)} ton />
         <Stat label="Выиграно" value={num(data.won)} ton />
@@ -106,8 +147,21 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
       <div className="pf-levels">
         {LEVELS.map((l) => {
           const state = l.index === level.index ? "now" : l.index < level.index ? "done" : "locked";
+          const expanded = (openLevel ?? level.index) === l.index;
+          const perks = [
+            l.reward ? `Разовая награда: ${num(l.reward, 0)} билетов` : "Стартовый уровень",
+            l.ticketBonus ? `+${l.ticketBonus}% к билетам за каждый депозит` : null,
+            l.playbonus ? `PLAYBONUS: ${l.playbonus}% от каждой ставки` : null,
+            l.index >= VIP_MIN_LEVEL ? "Доступ к VIP-розыгрышам с дорогими подарками" : null,
+          ].filter((x): x is string => x !== null);
           return (
-            <div key={l.index} className={`pf-level is-${state}`} style={{ "--lv": l.color } as React.CSSProperties}>
+            <div
+              key={l.index}
+              className={`pf-level is-${state}${expanded ? " is-open" : ""}`}
+              style={{ "--lv": l.color } as React.CSSProperties}
+              onClick={() => setOpenLevel(expanded ? -1 : l.index)}
+              role="button"
+            >
               <span className="pf-gem-wrap">
                 <LevelGem level={l.index} size={52} locked={state === "locked"} />
               </span>
@@ -117,11 +171,13 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
                   <em>{state === "now" ? "Текущий" : state === "done" ? "Получено" : "🔒"}</em>
                 </span>
                 <small>{l.to === null ? `от ${num(l.from, 0)} TON оборота` : `${num(l.from, 0)} – ${num(l.to, 0)} TON оборота`}</small>
-                <span className="pf-chips">
-                  <i>{l.reward ? `+${num(l.reward, 0)} билетов` : "стартовый уровень"}</i>
-                  {l.ticketBonus ? <i>+{l.ticketBonus}% к билетам за депозит</i> : null}
-                  {l.index >= VIP_MIN_LEVEL ? <i className="is-vip">VIP-розыгрыши</i> : null}
-                </span>
+                {expanded ? (
+                  <ul className="pf-perks">
+                    {perks.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                ) : null}
                 {state === "now" && l.to !== null ? (
                   <>
                     <span className="pf-bar" aria-hidden>

@@ -45,4 +45,5 @@ export type ProfileData = {
   tickets: number;
   nextTicketsIn: number;
   isAdmin: boolean;
+  playbonus: { pending: number; rate: number; open: boolean };
 };

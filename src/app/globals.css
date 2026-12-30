@@ -3739,3 +3739,15 @@ button.drop:active { transform: scale(0.98); }
 .pf-gem-wrap svg { position: relative; }
 .pf-bar-label { font-size: 10.5px; font-weight: 700; color: var(--lv); }
 .pf-level.is-locked .pf-level-head b { color: #c4cad8; }
+
+.pf-bonus { margin-top: 12px; padding: 16px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.08); background: linear-gradient(150deg, rgba(124, 58, 237, 0.22), rgba(20, 18, 28, 0.9) 70%); }
+.pf-bonus-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pf-bonus-head b { font-size: 14px; font-weight: 900; letter-spacing: 0.06em; }
+.pf-bonus-head small { font-size: 11px; color: var(--muted); }
+.pf-bonus-sum { display: flex; align-items: center; gap: 8px; margin: 10px 0 14px; font-size: 34px; font-weight: 900; }
+.pf-bonus-note { margin-top: 8px; font-size: 11px; line-height: 1.4; color: var(--muted); text-align: center; }
+.pf-level { cursor: pointer; }
+.pf-perks { display: flex; flex-direction: column; gap: 7px; margin: 6px 0 2px; padding: 0; list-style: none; }
+.pf-perks li { position: relative; padding-left: 24px; font-size: 12.5px; font-weight: 600; color: #e1e5f0; }
+.pf-perks li::before { content: "✓"; position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: color-mix(in srgb, var(--lv) 85%, #000); color: #101018; font-size: 10px; font-weight: 900; }
+.pf-level.is-locked .pf-perks li::before { background: rgba(255, 255, 255, 0.18); color: #9aa2b4; }

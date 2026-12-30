@@ -5,6 +5,7 @@ import { adminTelegramIds } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { fetchGiftFloors } from "@/lib/giftFloors";
 import { findCollection, grantGift } from "@/lib/giftInventory";
+import { creditBalance } from "@/lib/players";
 import {
   depositBlocks,
   levelFor,
@@ -46,6 +47,52 @@ export async function turnoverTon(playerId: string): Promise<number> {
     [playerId],
   );
   return Number(rows[0]?.total ?? 0);
+}
+
+const PLAYBONUS_MIN = 0.01;
+
+/** Turnover the PLAYBONUS has already been paid for, kept per player. */
+async function playbonusMark(playerId: string): Promise<{ key: string; value: string | null }> {
+  const key = `playbonus:${playerId}`;
+  const rows = await sql<{ value: string }>(`select value from app_kv where key = $1`, [key]);
+  return { key, value: rows[0]?.value ?? null };
+}
+
+/** What the PLAYBONUS pot holds: the current level's rate on the TON staked since the last claim. */
+export async function playbonusPending(playerId: string, staked: number): Promise<{ pending: number; rate: number }> {
+  const rate = levelFor(staked).playbonus;
+  const mark = await playbonusMark(playerId);
+  const since = Math.max(0, staked - Number(mark.value ?? 0));
+  return { pending: Math.floor(((since * rate) / 100) * 100) / 100, rate };
+}
+
+export type PlaybonusClaim = { ok: true; amount: number } | { ok: false; error: "nothing" | "busy" };
+
+/** Moves the pot to the TON balance. The marker moves first and only once, so two taps pay once. */
+export async function claimPlaybonus(playerId: string): Promise<PlaybonusClaim> {
+  const staked = await turnoverTon(playerId);
+  const { pending, rate } = await playbonusPending(playerId, staked);
+  if (rate <= 0 || pending < PLAYBONUS_MIN) return { ok: false, error: "nothing" };
+  const mark = await playbonusMark(playerId);
+  const moved =
+    mark.value === null
+      ? await sql(
+          `insert into app_kv (key, value, updated_at) values ($1, $2, now()) on conflict (key) do nothing returning key`,
+          [mark.key, String(staked)],
+        )
+      : await sql(
+          `update app_kv set value = $3, updated_at = now() where key = $1 and value = $2 returning key`,
+          [mark.key, mark.value, String(staked)],
+        );
+  if (!moved[0]) return { ok: false, error: "busy" };
+  try {
+    await creditBalance(playerId, "ton", pending, "playbonus", { staked, rate });
+  } catch (error) {
+    // the pot was not paid, so put the marker back
+    await sql(`update app_kv set value = $2 where key = $1`, [mark.key, mark.value ?? "0"]);
+    throw error;
+  }
+  return { ok: true, amount: pending };
 }
 
 /** Pays the one-time tickets of every level reached so far; each is paid once. */
@@ -114,6 +161,7 @@ export async function getProfile(playerId: string, name: string, telegramId: num
     tickets,
     nextTicketsIn: Math.round((DEPOSIT_STEP_TON - into) * 100) / 100,
     isAdmin: telegramId != null && adminTelegramIds().includes(telegramId),
+    playbonus: { ...(await playbonusPending(playerId, Number(bets[0]?.wagered ?? 0))), open: rewardsOpen() },
   };
 }
 
