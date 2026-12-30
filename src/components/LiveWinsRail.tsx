@@ -89,11 +89,9 @@ function LiveWinTile({ win }: { win: LiveWin }) {
   return (
     <div
       className={`live-win live-win-${win.kind}${isGift ? " live-win-gift" : ""}`}
-      data-sample={win.demo || undefined}
-      title={`${win.demo ? "DEMO · " : ""}${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
+      title={`${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
       <div className="live-win-media">
-        {win.demo ? <span className="live-win-demo">DEMO</span> : null}
         {isGift && src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
