@@ -43,10 +43,11 @@ export function LiveWinsRail({
       </span>
       <div className="live-rail">
         <div
-          className="live-rail-track"
+          className={`live-rail-track ${snap.animate ? "is-animating" : ""}`}
+          style={{ transform: `translate3d(${snap.shift}px,0,0)` }}
         >
-          {[...snap.wins, ...snap.wins].map((win, index) => (
-            <LiveWinTile key={`${win.id}-${index}`} win={win} />
+          {snap.wins.map((win) => (
+            <LiveWinTile key={win.id} win={win} />
           ))}
           {snap.wins.length === 0 ? <span className="live-empty">Здесь появятся выигрыши игроков</span> : null}
         </div>
