@@ -110,7 +110,11 @@ async function poll() {
       if (!loaded) {
         // first load fills the rail in place, newest first
         loaded = true;
-        wins = fresh.slice(0, MAX_ITEMS);
+        const rareSlugs = new Set(["plushpepe", "heartlocket", "durovscap", "diamondring", "swisswatch", "mythmask"]);
+        const ordered = [...fresh].sort(
+          (a, b) => Number(rareSlugs.has(a.slug ?? "")) - Number(rareSlugs.has(b.slug ?? "")),
+        );
+        wins = ordered.slice(0, MAX_ITEMS);
         emit();
       } else if (fresh.length) {
         // oldest first, so they arrive in the order they were won
