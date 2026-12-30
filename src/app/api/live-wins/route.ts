@@ -68,6 +68,33 @@ export async function GET() {
       },
     });
   }
+
+  // A shared time-based demo timeline: independent of browser sessions and server restarts.
+  // Local art avoids random NFT probes delaying the feed.
+  const common = ["homemadecake", "lolpop", "gingercookie", "deskcalendar", "santahat", "jinglebell"];
+  const rare = ["plushpepe", "heartlocket", "durovscap", "swisswatch"];
+  const slot = Math.floor(Date.now() / 5000);
+  for (let offset = 0; offset < 16; offset += 1) {
+    const tick = slot - offset;
+    const premium = tick % 360 === 0;
+    const ton = !premium && tick % 4 === 0;
+    const slug = premium ? rare[Math.floor(tick / 360) % rare.length]! : common[(tick * 7 + Math.floor(tick / 13)) % common.length]!;
+    stamped.push({
+      at: tick * 5000,
+      win: {
+        id: `demo-v2-${tick}`,
+        kind: ton ? "ton" : "gift",
+        player: "Demo",
+        bg: "",
+        tone: "color",
+        title: ton ? `${((tick % 45 + 5) / 10).toFixed(1)} TON` : slug,
+        subtitle: "Демо",
+        slug: ton ? undefined : slug,
+        imageUrl: ton ? undefined : `/art/gifts/${slug}.webp`,
+        demo: true,
+      },
+    });
+  }
   stamped.sort((a, b) => b.at - a.at);
   return Response.json({ wins: stamped.slice(0, 16).map((x) => x.win) }, { headers: { "cache-control": "private, no-store" } });
 }

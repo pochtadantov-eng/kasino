@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   ensureLiveFeedRunning,
   getLiveFeedSnapshot,
+  setDemoLiveFeed,
   subscribeLiveFeed,
 } from "@/lib/liveFeedStore";
 import { sharpenGiftUrl, type LiveWin } from "@/lib/telegramGifts";
@@ -25,6 +26,10 @@ export function LiveWinsRail({
   useEffect(() => {
     ensureLiveFeedRunning();
   }, []);
+
+  useEffect(() => {
+    setDemoLiveFeed(demo);
+  }, [demo]);
 
   return (
     <div
@@ -86,6 +91,7 @@ function LiveWinTile({ win }: { win: LiveWin }) {
       className={`live-win live-win-${win.kind}${isGift ? " live-win-gift" : ""}`}
       title={`${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
+      {win.demo ? <small style={{ position: "absolute", top: 2, left: 3, zIndex: 2, fontSize: 8, color: "#fff", background: "#000b", borderRadius: 3, padding: "1px 3px" }}>Демо</small> : null}
       <div className="live-win-media">
         {isGift && src ? (
           // eslint-disable-next-line @next/next/no-img-element
