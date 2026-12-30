@@ -9,7 +9,7 @@ import {
   giftValueTon,
   grantGift,
   restoreGift,
-  takeGift,
+  takeGifts,
 } from "@/lib/giftInventory";
 import { rateLimit } from "@/lib/rate-limit";
 import {
@@ -18,6 +18,7 @@ import {
   giftTonPrice,
   inGreenZone,
   UPGRADE_HOUSE,
+  UPGRADE_MAX_SOURCES,
   upgradeTargetAllowed,
 } from "@/lib/upgradeOdds";
 
@@ -36,23 +37,28 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as {
+    sourceIds?: unknown;
+    /** A page opened before several could be staked still sends one. */
     sourceId?: string;
     targetSlug?: string;
     targetModel?: string;
     targetNftId?: number;
   } | null;
 
-  const sourceId = typeof body?.sourceId === "string" ? body.sourceId.trim() : "";
+  const asked: unknown[] = Array.isArray(body?.sourceIds) ? body.sourceIds : [body?.sourceId];
+  // the same gift twice would count twice towards the chance
+  const sourceIds = [...new Set(asked.map((id) => (typeof id === "string" ? id.trim() : "")))];
   const collection = findCollection(String(body?.targetSlug ?? "").toLowerCase());
-  if (!sourceId || !collection) {
+  if (!collection || sourceIds.includes("") || !sourceIds.length || sourceIds.length > UPGRADE_MAX_SOURCES) {
     return Response.json({ error: "bad_request" }, { status: 400 });
   }
 
-  const source = await getOwnedGift(auth.player.id, sourceId);
-  if (!source) return Response.json({ error: "gift_not_found" }, { status: 404 });
+  const sources = await Promise.all(sourceIds.map((id) => getOwnedGift(auth.player.id, id)));
+  const owned = sources.filter((g) => g !== null);
+  if (owned.length !== sourceIds.length) return Response.json({ error: "gift_not_found" }, { status: 404 });
 
   const floors = await fetchGiftFloors();
-  const sourceTon = giftValueTon(source, floors.bySlug);
+  const sourceTon = owned.reduce((sum, gift) => sum + giftValueTon(gift, floors.bySlug), 0);
   const targetMult = TIER_FALLBACK_MULT[collection.tier];
   const targetTon = giftTonPrice(collection.slug, targetMult, floors.bySlug);
   if (!upgradeTargetAllowed(sourceTon, targetTon)) {
@@ -64,7 +70,7 @@ export async function POST(request: Request) {
     isOperator({ telegramId: auth.player.telegramId, demo: auth.demo }) &&
     (await getAdminLuck(auth.player.id)).upgradeForceWin;
 
-  const taken = await takeGift(auth.player.id, sourceId);
+  const taken = await takeGifts(auth.player.id, sourceIds);
   if (!taken) return Response.json({ error: "gift_not_found" }, { status: 404 });
 
   const { start, end } = greenSector(chance);
@@ -91,10 +97,11 @@ export async function POST(request: Request) {
         nftId,
         multiplier: Math.max(0.01, Number((targetTon / 10).toFixed(4))),
         source: "upgrade",
-        sellable: source.sellable,
+        // one bound starter gift in the stake binds the prize, or it could be laundered
+        sellable: owned.every((gift) => gift.sellable),
       });
     } catch (error) {
-      await restoreGift(sourceId).catch(() => undefined);
+      for (const id of sourceIds) await restoreGift(id).catch(() => undefined);
       const message = error instanceof Error ? error.message : "upgrade_failed";
       return Response.json({ error: message }, { status: 500 });
     }

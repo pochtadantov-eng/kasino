@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { GiftLottie } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
-import { isCaseSoundMuted, playCoinDing, playLoseTrombone, playWinFanfare } from "@/lib/caseSound";
+import { playCoinDing, playLoseTrombone, playWinFanfare } from "@/lib/caseSound";
 import type { ClaimedGift } from "@/lib/claimedGifts";
 import { giftImageFallbacks } from "@/lib/telegramGifts";
 import { formatTon } from "@/lib/upgradeOdds";
@@ -128,11 +128,11 @@ export function UpgradeOutcome({
     const buzz = (style: string) => window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(style as "light");
     if (win) {
       at(320, () => {
-        if (!isCaseSoundMuted()) playCoinDing();
+        playCoinDing();
         buzz("medium");
       });
       at(800, () => {
-        if (!isCaseSoundMuted()) playWinFanfare();
+        playWinFanfare();
       });
       at(1750, () => {
         const from = card.current?.getBoundingClientRect();
@@ -154,7 +154,7 @@ export function UpgradeOutcome({
     } else {
       // the gift reaches the middle first; each "уа" then lands with a blow
       at(500, () => {
-        if (!isCaseSoundMuted()) playLoseTrombone();
+        playLoseTrombone();
         setStep(1);
         buzz("light");
       });
