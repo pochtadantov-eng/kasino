@@ -600,7 +600,7 @@ export function CasinoApp() {
           onOpenPlayHub={openPlayHub}
           onOpenCases={openCases}
           onOpenFree={openFreeCase}
-          demo={Boolean(player.demo || payments?.demoMode)}
+          demo={Boolean(player.demo || payments?.demoMode || isAdmin)}
           inTelegram={inTelegram}
         />
       ) : null}
@@ -610,7 +610,7 @@ export function CasinoApp() {
           onOpenGame={openGame}
           onOpenUpgrade={() => openUpgrade()}
           onOpenCases={openCases}
-          demo={Boolean(player.demo || payments?.demoMode)}
+          demo={Boolean(player.demo || payments?.demoMode || isAdmin)}
           inTelegram={inTelegram}
         />
       ) : null}
