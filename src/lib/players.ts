@@ -196,38 +196,43 @@ export async function settleCaseOpen(input: {
   playerId: string;
   caseId: string;
   price: number;
-  /** TON credited to the wallet (0 when the prize is a gift). */
-  creditTon: number;
-  /** Prize value in TON for stats (gift floor or TON amount). */
-  prizeValue: number;
-  result: Record<string, unknown>;
+  opens: {
+    /** TON credited to the wallet (0 when the prize is a gift). */
+    creditTon: number;
+    /** Prize value in TON for stats (gift floor or TON amount). */
+    prizeValue: number;
+    result: Record<string, unknown>;
+  }[];
 }): Promise<Player> {
-  let player = await debitBalance(input.playerId, "ton", input.price);
-  if (input.creditTon > 0) {
-    player = await creditBalance(input.playerId, "ton", input.creditTon, "case_prize", {
-      caseId: input.caseId,
-    });
+  // all of them are paid for in one step, so a short balance opens none
+  let player = await debitBalance(input.playerId, "ton", input.price * input.opens.length);
+  for (const open of input.opens) {
+    if (open.creditTon > 0) {
+      player = await creditBalance(input.playerId, "ton", open.creditTon, "case_prize", {
+        caseId: input.caseId,
+      });
+    }
+    await sql(
+      `insert into bets (player_id, game, currency, stake, payout, result)
+       values ($1, $2, 'ton', $3, $4, $5::jsonb)`,
+      [
+        input.playerId,
+        `case_${input.caseId}`,
+        input.price,
+        open.prizeValue,
+        JSON.stringify(open.result),
+      ],
+    );
+    await sql(
+      `insert into ledger (player_id, currency, amount, kind, meta)
+       values ($1, 'ton', $2, 'case_open', $3::jsonb)`,
+      [
+        input.playerId,
+        -input.price,
+        JSON.stringify({ caseId: input.caseId, prizeValue: open.prizeValue }),
+      ],
+    );
   }
-  await sql(
-    `insert into bets (player_id, game, currency, stake, payout, result)
-     values ($1, $2, 'ton', $3, $4, $5::jsonb)`,
-    [
-      input.playerId,
-      `case_${input.caseId}`,
-      input.price,
-      input.prizeValue,
-      JSON.stringify(input.result),
-    ],
-  );
-  await sql(
-    `insert into ledger (player_id, currency, amount, kind, meta)
-     values ($1, 'ton', $2, 'case_open', $3::jsonb)`,
-    [
-      input.playerId,
-      -input.price,
-      JSON.stringify({ caseId: input.caseId, prizeValue: input.prizeValue }),
-    ],
-  );
   return player;
 }
 

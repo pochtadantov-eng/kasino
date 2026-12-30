@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Manrope, Syne } from "next/font/google";
 import Script from "next/script";
 import { Providers } from "@/components/Providers";
+import { TapFeedback } from "@/components/TapFeedback";
 import "./globals.css";
 
 const display = Syne({
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className={`${display.variable} ${body.variable} antialiased`} suppressHydrationWarning>
         <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
         <Providers>{children}</Providers>
+        <TapFeedback />
       </body>
     </html>
   );

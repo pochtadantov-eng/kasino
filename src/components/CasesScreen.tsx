@@ -1,7 +1,7 @@
 "use client";
 
-import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CaseResult, type OpenPrize, type WonPrize } from "@/components/CaseResult";
 import { loadAnimationJson } from "@/components/GiftLottie";
 import { GiftCut, NftCut } from "@/components/NftCut";
 import { TonCoin } from "@/components/TonCoin";
@@ -14,8 +14,9 @@ import {
   unlockCaseSound,
 } from "@/lib/caseSound";
 import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
+import { forgetAnswer, lastAnswer, loadScreen } from "@/lib/screenData";
 import { clock, useSecondsLeft } from "@/components/useCountdown";
-import { FREE_CASE, type CaseDef, type CasePrize } from "@/lib/cases";
+import { CASE_COUNTS, caseRarity, FREE_CASE, type CaseDef, type CasePrize } from "@/lib/cases";
 import { formatTon } from "@/lib/upgradeOdds";
 import {
   GIFT_COLLECTIONS,
@@ -30,26 +31,9 @@ type ApiCase = CaseDef & {
   prizes: CasePrize[];
 };
 
-type OpenPrize = {
-  id: string;
-  kind: "ton" | "gift";
-  value: number;
-  profit: boolean;
-  gift: {
-    id?: string;
-    slug: string;
-    name: string;
-    model: string;
-    nftId: number;
-    imageUrl: string;
-    value: number;
-  } | null;
-};
-
 type Outcome = {
-  prize: OpenPrize;
+  won: WonPrize[];
   price: number;
-  claimed: ClaimedGift | null;
 };
 
 type Tile = {
@@ -62,23 +46,26 @@ type Tile = {
   nftId?: number;
 };
 
+// one case rolls sideways; several roll downwards in reels side by side
 const TILE_W = 104;
+const TILE_H = 96;
 const TILE_GAP = 8;
-const STEP = TILE_W + TILE_GAP;
+const REEL_H: Record<number, number> = { 3: 232, 6: 172 };
 const WIN_INDEX = 34;
 const STRIP_LEN = 44;
-const SPIN_MS = 5200;
 /** Time to look at the item under the marker before the result window. */
 const LANDED_MS = 900;
+const SKIPPED_MS = 300;
 
-type Rarity = "jackpot" | "rare" | "profit" | "loss";
+/** How long the reel `index` of `count` rolls; they stop one after another. */
+function spinMs(index: number, count: number) {
+  return count === 1 ? 5200 : 4200 + index * (count === 3 ? 450 : 260);
+}
 
-/** Colour of an item against the case price; the free case is measured against 1 TON. */
-function rarity(value: number, price: number): Rarity {
-  price ||= 1;
-  if (value >= price * 8) return "jackpot";
-  if (value >= price * 2.5) return "rare";
-  return value > price ? "profit" : "loss";
+/** Track offset that puts tile `index` under the marker. */
+function offsetOf(index: number, count: number, window: number) {
+  const size = count === 1 ? TILE_W : TILE_H;
+  return index * (size + TILE_GAP) + size / 2 - window / 2;
 }
 
 function pickPrize(prizes: CasePrize[]): CasePrize {
@@ -94,7 +81,7 @@ function tileForPrize(p: CasePrize, price: number, key: string): Tile {
   return { key, kind: p.kind, value: p.value, profit: p.value > price, slug: p.slug };
 }
 
-function buildStrip(c: ApiCase, winner: OpenPrize | null): Tile[] {
+function buildStrip(c: ApiCase, winner: OpenPrize | null = null): Tile[] {
   const tiles: Tile[] = [];
   for (let i = 0; i < STRIP_LEN; i += 1) {
     if (winner && i === WIN_INDEX) {
@@ -123,7 +110,7 @@ function pct(n: number): string {
 
 function PrizeTile({ tile, price, landed }: { tile: Tile; price: number; landed: boolean }) {
   return (
-    <div className={`case-tile is-${rarity(tile.value, price)}${landed ? " is-landed" : ""}`}>
+    <div className={`case-tile is-${caseRarity(tile.value, price)}${landed ? " is-landed" : ""}`}>
       {tile.kind !== "gift" || !tile.slug ? (
         <TonCoin className="case-tile-img" />
       ) : tile.nftId ? (
@@ -158,6 +145,7 @@ export function CasesScreen({
   onSelect,
   player,
   onPlayerUpdate,
+  onRolling,
   onOpenInventory,
   onOpenWallet,
   onUpgrade,
@@ -167,6 +155,8 @@ export function CasesScreen({
   onSelect: (id: string | null) => void;
   player: SessionPlayer;
   onPlayerUpdate: (p: SessionPlayer) => void;
+  /** True from the tap until the result lands: the shown balance is held back meanwhile. */
+  onRolling: (rolling: boolean) => void;
   onOpenInventory: () => void;
   onOpenWallet: () => void;
   onUpgrade: (gift: ClaimedGift) => void;
@@ -174,10 +164,12 @@ export function CasesScreen({
 }) {
   const [cases, setCases] = useState<ApiCase[]>([]);
   const [loadError, setLoadError] = useState("");
-  const [strip, setStrip] = useState<Tile[]>([]);
-  const [shift, setShift] = useState(0);
+  const [count, setCount] = useState<number>(1);
+  const [reels, setReels] = useState<Tile[][]>([]);
+  const [shifts, setShifts] = useState<number[]>([]);
   const [animate, setAnimate] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [skipped, setSkipped] = useState(false);
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [landed, setLanded] = useState(false);
@@ -188,18 +180,27 @@ export function CasesScreen({
 
   useEffect(() => setMuted(isCaseSoundMuted()), []);
 
-  const trackRef = useRef<HTMLDivElement | null>(null);
+  const trackRefs = useRef<(HTMLDivElement | null)[]>([]);
   const tickFrame = useRef<number | null>(null);
   const revealTimer = useRef<number | null>(null);
 
-  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const viewportRefs = useRef<(HTMLDivElement | null)[]>([]);
   const pendingPlayer = useRef<SessionPlayer | null>(null);
   const finishTimer = useRef<number | null>(null);
   const pendingOutcome = useRef<Outcome | null>(null);
+  /** Skip was pressed during the current opening. */
+  const skipRef = useRef(false);
+  /** Ends the wait for the won item's picture early. */
+  const stopWaiting = useRef<(() => void) | null>(null);
+  const rolling = useRef(false);
+  /** The result that has landed and is waiting to be shown. */
+  const landedOutcome = useRef<Outcome | null>(null);
   const onPlayerUpdateRef = useRef(onPlayerUpdate);
+  const onRollingRef = useRef(onRolling);
   useEffect(() => {
     onPlayerUpdateRef.current = onPlayerUpdate;
-  }, [onPlayerUpdate]);
+    onRollingRef.current = onRolling;
+  }, [onPlayerUpdate, onRolling]);
 
   const selected = useMemo(
     () => cases.find((c) => c.id === selectedId) ?? null,
@@ -208,23 +209,25 @@ export function CasesScreen({
 
   useEffect(() => {
     let cancelled = false;
+    type Reply = { cases?: ApiCase[]; freeWaitMs?: number };
+    function show(data: Reply, at: number) {
+      setCases(data.cases!);
+      // counted from when the server said it, not from now
+      setFreeAt(at + (data.freeWaitMs ?? 0));
+    }
+    const last = lastAnswer<Reply>("/api/cases");
+    if (last) show(last.data, last.at);
     (async () => {
       try {
-        const res = await fetch("/api/cases", { cache: "no-store" });
-        const data = (await res.json()) as {
-          cases?: ApiCase[];
-          freeWaitMs?: number;
-          error?: string;
-        };
+        const { ok, data } = await loadScreen<Reply>("/api/cases");
         if (cancelled) return;
-        if (!res.ok || !data.cases) {
-          setLoadError("Не удалось загрузить кейсы");
+        if (!ok || !data.cases) {
+          if (!last) setLoadError("Не удалось загрузить кейсы");
           return;
         }
-        setCases(data.cases);
-        setFreeAt(Date.now() + (data.freeWaitMs ?? 0));
+        show(data, lastAnswer("/api/cases")?.at ?? Date.now());
       } catch {
-        if (!cancelled) setLoadError("Не удалось загрузить кейсы");
+        if (!cancelled && !last) setLoadError("Не удалось загрузить кейсы");
       }
     })();
     return () => {
@@ -237,6 +240,7 @@ export function CasesScreen({
       if (finishTimer.current) window.clearTimeout(finishTimer.current);
       if (revealTimer.current) window.clearTimeout(revealTimer.current);
       if (tickFrame.current) window.cancelAnimationFrame(tickFrame.current);
+      onRollingRef.current(false);
       if (pendingPlayer.current) {
         onPlayerUpdateRef.current(pendingPlayer.current);
         pendingPlayer.current = null;
@@ -244,22 +248,20 @@ export function CasesScreen({
     };
   }, []);
 
-  useEffect(() => {
-    if (!selectedId || busy) return;
-    const c = cases.find((x) => x.id === selectedId);
-    if (c) {
-      setAnimate(false);
-      setShift(0);
-      setStrip(buildStrip(c, null));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, cases]);
-
-  const showIdleStrip = useCallback((c: ApiCase) => {
+  /** Fresh, still reels for a case. */
+  function showIdle(c: ApiCase, amount: number) {
+    const n = c.id === FREE_CASE.id ? 1 : amount;
     setAnimate(false);
-    setShift(0);
-    setStrip(buildStrip(c, null));
-  }, []);
+    setReels(Array.from({ length: n }, () => buildStrip(c)));
+    // one case starts at its first tile; a reel starts with a tile in the middle
+    setShifts(Array.from({ length: n }, () => (n === 1 ? 0 : -offsetOf(1, n, REEL_H[n]!))));
+  }
+
+  useEffect(() => {
+    // once per case: a refreshed list must not reset reels that are in use
+    if (selected && !busy) showIdle(selected, count);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
 
   function selectCase(c: ApiCase) {
     if (busy) return;
@@ -267,8 +269,15 @@ export function CasesScreen({
     onSelect(c.id);
     setError("");
     setOutcome(null);
-    showIdleStrip(c);
-    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
+    showIdle(c, count);
+  }
+
+  function chooseCount(amount: number) {
+    if (busy || !selected) return;
+    setCount(amount);
+    setLanded(false);
+    setError("");
+    showIdle(selected, amount);
   }
 
   function stopTicking() {
@@ -276,16 +285,18 @@ export function CasesScreen({
     tickFrame.current = null;
   }
 
-  /** Clicks once per item that passes the marker, read from the live CSS transform. */
-  function startTicking() {
+  /** Clicks once per item that passes the marker of the last reel, read from its live transform. */
+  function startTicking(amount: number) {
     stopTicking();
     let last = -1;
     const step = () => {
-      const track = trackRef.current;
-      const viewport = viewportRef.current;
+      const track = trackRefs.current[amount - 1];
+      const viewport = viewportRefs.current[amount - 1];
       if (track && viewport) {
-        const x = -new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
-        const index = Math.floor((x + viewport.clientWidth / 2) / STEP);
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(track).transform);
+        const passed =
+          amount === 1 ? -matrix.m41 + viewport.clientWidth / 2 : -matrix.m42 + viewport.clientHeight / 2;
+        const index = Math.floor(passed / ((amount === 1 ? TILE_W : TILE_H) + TILE_GAP));
         if (last >= 0 && index !== last && !isCaseSoundMuted()) {
           playCaseTick();
           window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
@@ -297,6 +308,16 @@ export function CasesScreen({
     tickFrame.current = window.requestAnimationFrame(step);
   }
 
+  function reveal() {
+    if (revealTimer.current) window.clearTimeout(revealTimer.current);
+    revealTimer.current = null;
+    const result = landedOutcome.current;
+    if (!result) return;
+    landedOutcome.current = null;
+    setOutcome(result);
+    setBusy(false);
+  }
+
   function finishSpin() {
     if (finishTimer.current) {
       window.clearTimeout(finishTimer.current);
@@ -306,45 +327,78 @@ export function CasesScreen({
     const result = pendingOutcome.current;
     if (!result) return;
     pendingOutcome.current = null;
+    rolling.current = false;
     stopTicking();
     setLanded(true);
-    if (!isCaseSoundMuted()) playCaseResult(result.price ? result.prize.profit : result.prize.value >= 1);
+    onRollingRef.current(false);
+    const total = result.won.reduce((sum, w) => sum + w.prize.value, 0);
+    if (!isCaseSoundMuted()) {
+      playCaseResult(result.price ? total > result.price * result.won.length : total >= 1);
+    }
     window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("medium");
     if (pendingPlayer.current) {
       onPlayerUpdateRef.current(pendingPlayer.current);
       pendingPlayer.current = null;
     }
-    revealTimer.current = window.setTimeout(() => {
-      setOutcome(result);
-      setBusy(false);
-    }, LANDED_MS);
+    landedOutcome.current = result;
+    revealTimer.current = window.setTimeout(reveal, skipRef.current ? SKIPPED_MS : LANDED_MS);
+  }
+
+  function skip() {
+    if (!busy || skipRef.current) return;
+    skipRef.current = true;
+    setSkipped(true);
+    stopWaiting.current?.();
+    if (rolling.current) {
+      // without the transition the tracks jump to where they were heading
+      setAnimate(false);
+      finishSpin();
+    } else {
+      reveal();
+    }
   }
 
   async function openCase() {
     if (!selected || busy) return;
-    if (player.wallet.ton < selected.price) {
-      setError(`Не хватает TON — нужно ${formatTon(selected.price)}`);
+    const amount = selected.id === FREE_CASE.id ? 1 : count;
+    const cost = selected.price * amount;
+    if (player.wallet.ton < cost) {
+      setError(`Не хватает TON — нужно ${formatTon(cost)}`);
       return;
     }
+    // reels left where the last roll stopped start over
+    if (landed) showIdle(selected, amount);
     setError("");
     setOutcome(null);
     setLanded(false);
+    setSkipped(false);
+    skipRef.current = false;
     setBusy(true);
     unlockCaseSound();
+    // the price leaves the shown balance on the tap, not when the roll ends
+    const withTon = (p: SessionPlayer, ton: number): SessionPlayer => ({
+      ...p,
+      wallet: { ...p.wallet, ton: Math.round(ton * 1e6) / 1e6 },
+    });
+    onRolling(true);
+    if (cost) onPlayerUpdate(withTon(player, player.wallet.ton - cost));
     try {
       const res = await fetch("/api/cases/open", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ caseId: selected.id }),
+        body: JSON.stringify({ caseId: selected.id, count: amount }),
       });
       const data = (await res.json()) as {
         error?: string;
-        prize?: OpenPrize;
+        prizes?: OpenPrize[];
         player?: SessionPlayer;
         waitMs?: number;
       };
-      if (!res.ok || !data.prize || !data.player) {
-        if (data.error === "free_wait") setFreeAt(Date.now() + (data.waitMs ?? 0));
+      if (!res.ok || !data.prizes?.length || !data.player) {
+        if (data.error === "free_wait") {
+          setFreeAt(Date.now() + (data.waitMs ?? 0));
+          forgetAnswer("/api/cases");
+        }
         setError(
           data.error === "insufficient_balance"
             ? "Не хватает TON на балансе"
@@ -357,14 +411,17 @@ export function CasesScreen({
                   : "Не удалось открыть кейс",
         );
         setBusy(false);
+        // nothing was charged
+        onRolling(false);
+        onPlayerUpdate(player);
         return;
       }
 
-      let claimed: ClaimedGift | null = null;
-      if (data.prize.kind === "gift" && data.prize.gift) {
-        const g = data.prize.gift;
-        claimed = {
-          id: g.id ?? `case_${Date.now()}_${g.nftId}`,
+      const won = data.prizes.map((prize, i): WonPrize => {
+        const g = prize.kind === "gift" ? prize.gift : null;
+        if (!g) return { prize, claimed: null };
+        const claimed: ClaimedGift = {
+          id: g.id ?? `case_${Date.now()}_${i}_${g.nftId}`,
           slug: g.slug,
           name: g.name,
           model: g.model,
@@ -374,53 +431,72 @@ export function CasesScreen({
           claimedAt: Date.now(),
         };
         saveClaimedGift(claimed);
-      }
+        return { prize, claimed };
+      });
 
       // the server counts the day from this opening
-      if (selected.id === FREE_CASE.id) setFreeAt(Date.now() + 24 * 3600 * 1000);
-
-      pendingPlayer.current = data.player;
-      pendingOutcome.current = {
-        prize: data.prize,
-        price: selected.price,
-        claimed,
-      };
-
-      // Have the won item ready before the roll reaches it (don't stall on a slow network).
-      if (data.prize.gift) {
-        await Promise.race([
-          loadAnimationJson(data.prize.gift.slug, data.prize.gift.nftId),
-          new Promise((resolve) => window.setTimeout(resolve, 2500)),
-        ]);
+      if (selected.id === FREE_CASE.id) {
+        setFreeAt(Date.now() + 24 * 3600 * 1000);
+        forgetAnswer("/api/cases");
       }
 
-      const tiles = buildStrip(selected, data.prize);
-      setAnimate(false);
-      setShift(0);
-      setStrip(tiles);
+      // won TON comes back once the roll stops on it
+      const tonWon = data.prizes.reduce((sum, p) => sum + (p.gift ? 0 : p.value), 0);
+      onPlayerUpdate(withTon(data.player, data.player.wallet.ton - tonWon));
+      pendingPlayer.current = data.player;
+      pendingOutcome.current = { won, price: selected.price };
 
-      const vw = viewportRef.current?.clientWidth ?? 320;
-      const jitter = (Math.random() - 0.5) * (TILE_W - 24);
-      const target = WIN_INDEX * STEP + TILE_W / 2 - vw / 2 + jitter;
+      // Have the won items ready before the roll reaches them (don't stall on a slow network).
+      const art = data.prizes.flatMap((p) => (p.gift ? [loadAnimationJson(p.gift.slug, p.gift.nftId)] : []));
+      if (art.length && !skipRef.current) {
+        await Promise.race([
+          Promise.all(art),
+          new Promise<void>((resolve) => {
+            stopWaiting.current = resolve;
+            // several reels start sooner: their pictures can arrive as they roll
+            window.setTimeout(resolve, amount === 1 ? 2500 : 900);
+          }),
+        ]);
+        stopWaiting.current = null;
+      }
+
+      setAnimate(false);
+      setShifts(Array.from({ length: amount }, () => (amount === 1 ? 0 : -offsetOf(1, amount, REEL_H[amount]!))));
+      setReels(data.prizes.map((p) => buildStrip(selected, p)));
+
+      const windowSize = amount === 1 ? (viewportRefs.current[0]?.clientWidth ?? 320) : REEL_H[amount]!;
+      const room = (amount === 1 ? TILE_W : TILE_H) - 24;
+      const targets = data.prizes.map(
+        () => -(offsetOf(WIN_INDEX, amount, windowSize) + (Math.random() - 0.5) * room),
+      );
 
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
+          if (skipRef.current) {
+            setShifts(targets);
+            finishSpin();
+            return;
+          }
+          rolling.current = true;
           setAnimate(true);
-          setShift(-target);
-          startTicking();
+          setShifts(targets);
+          startTicking(amount);
+          finishTimer.current = window.setTimeout(finishSpin, spinMs(amount - 1, amount) + 500);
         });
       });
-      finishTimer.current = window.setTimeout(finishSpin, SPIN_MS + 500);
     } catch {
       setError("Нет связи — попробуйте ещё раз");
       setBusy(false);
+      onRolling(false);
+      // if the answer was lost after the charge, the next balance check corrects this
+      onPlayerUpdate(pendingPlayer.current ?? player);
     }
   }
 
   function closeOutcome() {
     setOutcome(null);
     setLanded(false);
-    if (selected) showIdleStrip(selected);
+    if (selected) showIdle(selected, count);
   }
 
   function toInventory() {
@@ -428,10 +504,9 @@ export function CasesScreen({
     onOpenInventory();
   }
 
-  function upgradeWon() {
-    const gift = outcome?.claimed;
+  function upgradeWon(gift: ClaimedGift) {
     setOutcome(null);
-    if (gift) onUpgrade(gift);
+    onUpgrade(gift);
   }
 
   if (!selected) {
@@ -492,13 +567,15 @@ export function CasesScreen({
 
   const prizes = [...selected.prizes].sort((a, b) => b.value - a.value);
   const free = selected.id === FREE_CASE.id;
+  const amount = free ? 1 : count;
+  const cost = selected.price * amount;
 
   return (
     <section
       className="fade-up px-4 pb-4 pt-1"
       style={{ ["--case-accent" as string]: selected.accent }}
     >
-      <div className="case-banner">
+      <div className={`case-banner${amount > 1 ? " is-compact" : ""}`}>
         <CaseHero c={selected} />
         <button type="button" className="case-round is-back" disabled={busy} aria-label="Все кейсы" onClick={() => onSelect(null)}>
           ‹
@@ -519,44 +596,81 @@ export function CasesScreen({
         <p className="case-banner-tag">{selected.tagline}</p>
       </div>
 
-      <div
-        className={`case-roll${busy ? " is-spinning" : ""}`}
-        ref={viewportRef}
-      >
-        <div className="case-marker" aria-hidden />
-        <div
-          ref={trackRef}
-          className={`case-track${animate ? " is-animating" : ""}${landed ? " is-landed" : ""}`}
-          style={{
-            transform: `translate3d(${shift}px,0,0)`,
-            transitionDuration: animate ? `${SPIN_MS}ms` : "0ms",
-          }}
-          onTransitionEnd={(e) => {
-            if (e.target === e.currentTarget && busy) finishSpin();
-          }}
-        >
-          {strip.map((tile, i) => (
-            <PrizeTile key={tile.key} tile={tile} price={selected.price} landed={landed && i === WIN_INDEX} />
-          ))}
-        </div>
+      <div className={amount > 1 ? "case-reels" : undefined}>
+        {reels.map((strip, reel) => (
+          <div
+            key={`${amount}-${reel}`}
+            className={`case-roll${amount > 1 ? " is-reel" : ""}${busy ? " is-spinning" : ""}`}
+            style={amount > 1 ? { height: REEL_H[amount] } : undefined}
+            ref={(el) => {
+              viewportRefs.current[reel] = el;
+            }}
+          >
+            <div className="case-marker" aria-hidden />
+            <div
+              ref={(el) => {
+                trackRefs.current[reel] = el;
+              }}
+              className={`case-track${animate ? " is-animating" : ""}${landed ? " is-landed" : ""}`}
+              style={{
+                transform:
+                  amount === 1
+                    ? `translate3d(${shifts[reel] ?? 0}px,0,0)`
+                    : `translate3d(0,${shifts[reel] ?? 0}px,0)`,
+                transitionDuration: animate ? `${spinMs(reel, amount)}ms` : "0ms",
+              }}
+              onTransitionEnd={(e) => {
+                if (e.target === e.currentTarget && reel === amount - 1 && rolling.current) finishSpin();
+              }}
+            >
+              {strip.map((tile, i) => (
+                <PrizeTile key={tile.key} tile={tile} price={selected.price} landed={landed && i === WIN_INDEX} />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
 
-      <button
-        type="button"
-        className="case-open"
-        disabled={busy || (free && freeLeft > 0)}
-        onClick={() => void openCase()}
-      >
-        {busy ? (
-          "Открываем…"
-        ) : free ? (
-          freeLeft ? `Следующий через ${clock(freeLeft)}` : "Открыть бесплатно"
-        ) : (
-          <>
-            Открыть за <TonIcon size={18} /> {formatTon(selected.price)} TON
-          </>
-        )}
-      </button>
+      {free ? null : (
+        <div className="case-count" role="radiogroup" aria-label="Сколько кейсов открыть">
+          {CASE_COUNTS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={count === n}
+              disabled={busy}
+              onClick={() => chooseCount(n)}
+            >
+              ×{n}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {busy ? (
+        <button type="button" className="case-skip" disabled={skipped} onClick={skip}>
+          Пропустить
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 5l8 7-8 7zM13 5l8 7-8 7z" />
+          </svg>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="case-open"
+          disabled={free && freeLeft > 0}
+          onClick={() => void openCase()}
+        >
+          {free ? (
+            freeLeft ? `Следующий через ${clock(freeLeft)}` : "Открыть бесплатно"
+          ) : (
+            <>
+              Открыть{amount > 1 ? ` ${amount}` : ""} за <TonIcon size={18} /> {formatTon(cost)} TON
+            </>
+          )}
+        </button>
+      )}
       <p className="mt-2 text-center text-xs text-[var(--muted)]">
         Баланс: {formatTon(player.wallet.ton)} TON
         {free ? null : ` · возврат кейса ~${Math.round(selected.rtp * 100)}% · плюс ${pct(selected.winChance)}`}
@@ -589,106 +703,25 @@ export function CasesScreen({
         ))}
       </ul>
 
-      {outcome
-        ? createPortal(
-            <div className="upgrade-win-backdrop" role="presentation">
-              <div
-                className={`upgrade-win-modal case-modal${outcome.prize.profit ? "" : " is-lose"}`}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="case-win-title"
-              >
-                <button
-                  type="button"
-                  className="upgrade-win-close"
-                  aria-label="Закрыть"
-                  onClick={closeOutcome}
-                >
-                  ×
-                </button>
-                <p
-                  className={`upgrade-win-eyebrow${outcome.prize.profit ? "" : " is-lose"}`}
-                >
-                  {!outcome.price ? "Ваш приз" : outcome.prize.profit ? "Вы в плюсе" : "Не повезло"}
-                </p>
-                <h3 id="case-win-title" className="upgrade-win-title">
-                  {outcome.prize.gift
-                    ? outcome.prize.gift.name
-                    : `${formatTon(outcome.prize.value)} TON`}
-                </h3>
-                <div className={`case-win is-${rarity(outcome.prize.value, outcome.price)}`}>
-                  <div className="case-win-stage">
-                    <span className="case-rays" />
-                    {outcome.prize.gift ? (
-                      <NftCut
-                        slug={outcome.prize.gift.slug}
-                        nftId={outcome.prize.gift.nftId}
-                        animated
-                        className="case-win-item"
-                      />
-                    ) : (
-                      <TonCoin className="case-win-item is-coin" />
-                    )}
-                  </div>
-                  <div className="upgrade-win-meta">
-                    <span className="upgrade-win-model">
-                      {outcome.prize.gift
-                        ? outcome.prize.gift.model
-                        : "TON на баланс"}
-                    </span>
-                    <span className="upgrade-win-price">
-                      {outcome.prize.gift
-                        ? `#${outcome.prize.gift.nftId} · `
-                        : ""}
-                      {formatTon(outcome.prize.value)} TON
-                      {outcome.price
-                        ? ` · ${outcome.prize.value - outcome.price >= 0 ? "+" : "−"}${formatTon(Math.abs(outcome.prize.value - outcome.price))} к цене кейса`
-                        : ""}
-                    </span>
-                  </div>
-                </div>
-                <div className="upgrade-win-actions">
-                  {outcome.claimed ? (
-                    <>
-                      <button
-                        type="button"
-                        className="upgrade-win-btn upgrade-win-btn-upgrade"
-                        onClick={upgradeWon}
-                      >
-                        Улучшить
-                      </button>
-                      <button
-                        type="button"
-                        className="upgrade-win-btn upgrade-win-btn-inv"
-                        onClick={toInventory}
-                      >
-                        В инвентарь
-                      </button>
-                    </>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="upgrade-win-btn upgrade-win-btn-retry"
-                    onClick={() => {
-                      onStatus("");
-                      closeOutcome();
-                    }}
-                  >
-                    {outcome.price ? "Ещё раз" : "Понятно"}
-                  </button>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      {outcome ? (
+        <CaseResult
+          won={outcome.won}
+          price={outcome.price}
+          onClose={() => {
+            onStatus("");
+            closeOutcome();
+          }}
+          onInventory={toInventory}
+          onUpgrade={upgradeWon}
+        />
+      ) : null}
     </section>
   );
 }
 
 function PrizeRow({ prize, price }: { prize: CasePrize; price: number }) {
   return (
-    <li className={`case-prize is-${rarity(prize.value, price)}`}>
+    <li className={`case-prize is-${caseRarity(prize.value, price)}`}>
       <span className="case-prize-icon">
         {prize.kind === "gift" && prize.slug ? (
           <GiftCut slug={prize.slug} />

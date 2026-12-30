@@ -18,6 +18,8 @@ type Row = {
  * balance can be set by hand, are not in it.
  */
 export async function getRating(playerId: string): Promise<Rating> {
+  // the prices come from another site: ask while the database is working
+  const floorsReply = fetchGiftFloors();
   const rows = await sql<Row>(
     `with totals as (
        select b.player_id, sum(b.stake) as spent, max(b.created_at) as reached
@@ -39,7 +41,7 @@ export async function getRating(playerId: string): Promise<Rating> {
     [adminTelegramIds(), RATING_SIZE, playerId],
   );
   const mine = rows.find((r) => r.id === playerId);
-  const floors = (await fetchGiftFloors()).bySlug;
+  const floors = (await floorsReply).bySlug;
   const prices = Object.fromEntries(
     PRIZE_TIERS.flatMap((t) => (t.slug && floors[t.slug] ? [[t.slug, floors[t.slug]!]] : [])),
   );
