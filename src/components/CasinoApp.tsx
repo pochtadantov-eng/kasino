@@ -47,7 +47,8 @@ type TabId =
   | "invite"
   | "rewards"
   | "cases"
-  | "upgrade";
+  | "upgrade"
+  | "admin";
 type Payments = {
   stars: boolean;
   ton: boolean;
@@ -91,6 +92,7 @@ export function CasinoApp() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
   const [tab, setTab] = useState<TabId>("home");
   const [game, setGame] = useState<GameId>("slots");
   const [upgradeGift, setUpgradeGift] = useState<ClaimedGift | null>(null);
@@ -98,7 +100,6 @@ export function CasinoApp() {
   const [casesReturnTab, setCasesReturnTab] = useState<TabId>("home");
   const [currency, setCurrency] = useState<Currency>("ton");
   const [stake, setStake] = useState(0.1);
-  const [adminOpen, setAdminOpen] = useState(false);
   const [adminLuck, setAdminLuck] = useState<AdminLuck>(DEFAULT_ADMIN_LUCK);
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState("");
@@ -140,6 +141,13 @@ export function CasinoApp() {
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ initData: tg.initData }),
           });
+          if (res.status === 403) {
+            const body = (await res.json().catch(() => null)) as { error?: string } | null;
+            if (body?.error === "closed") {
+              if (!cancelled) setClosed(true);
+              return;
+            }
+          }
           if (res.ok) {
             const data = await res.json();
             if (!cancelled) setPlayer(data.player);
@@ -147,6 +155,13 @@ export function CasinoApp() {
         }
 
         const me = await fetch("/api/me");
+        if (me.status === 403) {
+          const body = (await me.clone().json().catch(() => null)) as { error?: string } | null;
+          if (body?.error === "closed") {
+            if (!cancelled) setClosed(true);
+            return;
+          }
+        }
         if (me.ok) {
           const data = await me.json();
           if (!cancelled) {
@@ -317,18 +332,9 @@ export function CasinoApp() {
 
   function onTopbarAvatarTap() {
     if (!isAdmin) return;
-    // Hidden entry: only the inventory topbar avatar opens admin.
-    if (tab !== "inventory") {
-      setAdminOpen(false);
-      setTab("inventory");
-      return;
-    }
-    setAdminOpen((open) => !open);
+    // Hidden entry: the topbar avatar opens the admin screen for operators only.
+    setTab(tab === "admin" ? "home" : "admin");
   }
-
-  useEffect(() => {
-    if (tab !== "inventory") setAdminOpen(false);
-  }, [tab]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -498,6 +504,22 @@ export function CasinoApp() {
       return;
     }
     showStarsCredit(data.player, amount);
+  }
+
+  if (closed) {
+    return (
+      <main className="shell flex items-center justify-center">
+        <div className="fade-up px-6 text-center">
+          <p className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-wide">
+            Nova Gift
+          </p>
+          <p className="mt-3 text-base font-semibold">Мини-приложение временно закрыто</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Мы скоро вернёмся. Попробуйте открыть позже.
+          </p>
+        </div>
+      </main>
+    );
   }
 
   if (bootError) {
@@ -758,14 +780,19 @@ export function CasinoApp() {
       {tab === "inventory" ? (
         <InventoryScreen
           player={player}
-          isAdmin={isAdmin}
-          adminOpen={adminOpen}
-          adminLuck={adminLuck}
-          onAdminClose={() => setAdminOpen(false)}
-          onAdminLuckChange={setAdminLuck}
           onPlayerUpdate={(p) => setPlayer(p)}
           onUpgrade={openUpgrade}
           onStatus={setStatus}
+        />
+      ) : null}
+
+      {tab === "admin" && isAdmin ? (
+        <AdminPanel
+          player={player}
+          luck={adminLuck}
+          onClose={goHome}
+          onLuckChange={setAdminLuck}
+          onPlayerUpdate={(p) => setPlayer(p)}
         />
       ) : null}
 
@@ -965,21 +992,11 @@ function Placeholder({ title, text }: { title: string; text: string }) {
 
 function InventoryScreen({
   player,
-  isAdmin,
-  adminOpen,
-  adminLuck,
-  onAdminClose,
-  onAdminLuckChange,
   onPlayerUpdate,
   onUpgrade,
   onStatus,
 }: {
   player: SessionPlayer;
-  isAdmin: boolean;
-  adminOpen: boolean;
-  adminLuck: AdminLuck;
-  onAdminClose: () => void;
-  onAdminLuckChange: (luck: AdminLuck) => void;
   onPlayerUpdate: (p: SessionPlayer) => void;
   onUpgrade: (gift: ClaimedGift) => void;
   onStatus: (msg: string) => void;
@@ -1118,16 +1135,6 @@ function InventoryScreen({
       </button>
 
       {accountOpen ? <AccountSheet onClose={() => setAccountOpen(false)} /> : null}
-
-      {adminOpen && isAdmin ? (
-        <AdminPanel
-          player={player}
-          luck={adminLuck}
-          onClose={onAdminClose}
-          onLuckChange={onAdminLuckChange}
-          onPlayerUpdate={onPlayerUpdate}
-        />
-      ) : null}
 
       {items.length === 0 ? (
         <p className="mt-10 text-center text-sm text-[var(--muted)]">Пока пусто</p>
@@ -1285,6 +1292,8 @@ function InventoryScreen({
   );
 }
 
+type AdminSection = "luck" | "withdrawals" | "referrals" | "players";
+
 function AdminPanel({
   player,
   luck,
@@ -1305,6 +1314,7 @@ function AdminPanel({
   const [busy, setBusy] = useState(false);
   const [luckBusy, setLuckBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState<AdminSection>("luck");
 
   const selected = users.find((u) => u.id === selectedId) ?? null;
 
@@ -1427,132 +1437,152 @@ function AdminPanel({
   }
 
   const onlineCount = users.filter((u) => u.online).length;
+  const sections: { id: AdminSection; label: string }[] = [
+    { id: "luck", label: "Удача" },
+    { id: "withdrawals", label: "Выводы" },
+    { id: "referrals", label: "Рефералы" },
+    { id: "players", label: "Игроки" },
+  ];
 
   return (
-    <div className="exchange-panel admin-panel mt-4">
-      <div className="flex items-center justify-between gap-2">
+    <section className="fade-up admin-screen px-4 pt-1">
+      <div className="admin-head">
         <div>
-          <div className="text-sm font-bold">Админ · панель</div>
-          <div className="text-[10px] text-[var(--muted)]">
-            {loading
-              ? "Загрузка…"
-              : `${users.length} в базе · ${onlineCount} онлайн`}
+          <h2 className="section-title">Админ-панель</h2>
+          <div className="admin-sub">
+            {loading ? "Загрузка…" : `${users.length} в базе · ${onlineCount} онлайн`}
           </div>
         </div>
-        <button type="button" className="btn btn-soft px-2 py-1 text-xs" onClick={onClose}>
+        <button type="button" className="btn btn-soft px-3 py-1.5 text-xs" onClick={onClose}>
           Закрыть
         </button>
       </div>
 
-      <div className="admin-luck mt-3">
-        <div className="text-xs font-semibold">Моя удача</div>
-        <p className="mt-1 text-[10px] text-[var(--muted)]">
-          Только для вашего аккаунта. Остальные игроки играют по честным шансам.
-        </p>
-        <label className="admin-luck-row">
-          <span>Апгрейд · всегда выигрыш</span>
-          <input
-            type="checkbox"
-            checked={luck.upgradeForceWin}
-            disabled={luckBusy}
-            onChange={(e) => void saveLuck({ upgradeForceWin: e.target.checked })}
-          />
-        </label>
-        <label className="admin-luck-row">
-          <span>Слоты / рулетка / кости · всегда плюс</span>
-          <input
-            type="checkbox"
-            checked={luck.gamesForceWin}
-            disabled={luckBusy}
-            onChange={(e) => void saveLuck({ gamesForceWin: e.target.checked })}
-          />
-        </label>
-        <div className="admin-luck-cases">
-          <span className="admin-luck-cases-label">Кейсы</span>
-          <div className="admin-luck-chips">
-            {(
-              [
-                { id: "fair" as const, label: "Честно" },
-                { id: "always_win" as const, label: "Всегда плюс" },
-                { id: "best_gift" as const, label: "Топ-подарок" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`admin-luck-chip ${luck.caseMode === opt.id ? "is-active" : ""}`}
-                disabled={luckBusy}
-                onClick={() => void saveLuck({ caseMode: opt.id })}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <AdminWithdrawals />
-      <AdminReferrals />
-
-      <div className="admin-user-list mt-3">
-        {users.length === 0 && !loading ? (
-          <p className="px-2 py-4 text-center text-xs text-[var(--muted)]">Пока никого нет</p>
-        ) : (
-          users.map((u) => {
-            const active = u.id === selectedId;
-            const label = u.username ? `@${u.username}` : u.displayName;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                className={`admin-user-row ${active ? "is-active" : ""}`}
-                onClick={() => selectUser(u)}
-              >
-                <span className={`admin-online-dot ${u.online ? "is-on" : ""}`} aria-hidden />
-                <span className="admin-user-meta">
-                  <span className="admin-user-name">{label}</span>
-                  <span className="admin-user-sub">
-                    {u.online ? "в сети" : "не в сети"}
-                    {u.telegramId != null ? ` · ${u.telegramId}` : " · demo"}
-                  </span>
-                </span>
-                <span className="admin-user-bal">
-                  {formatTon(u.ton)} TON
-                </span>
-              </button>
-            );
-          })
-        )}
-      </div>
-
-      {selected ? (
-        <div className="mt-3 border-t border-white/10 pt-3">
-          <div className="text-xs font-semibold">
-            Баланс · {selected.username ? `@${selected.username}` : selected.displayName}
-            {selected.id === player.id ? " (вы)" : ""}
-          </div>
-          <div className="mt-2 grid gap-2">
-            <label className="exchange-field">
-              <span>TON</span>
-              <input
-                inputMode="decimal"
-                value={tonInput}
-                onChange={(e) => setTonInput(e.target.value)}
-              />
-            </label>
-          </div>
+      <div className="acc-tabs admin-tabs" role="tablist">
+        {sections.map((x) => (
           <button
+            key={x.id}
             type="button"
-            className="btn btn-purple mt-3 w-full py-2.5 text-sm"
-            disabled={busy || loading}
-            onClick={() => void saveBalance()}
+            role="tab"
+            aria-selected={section === x.id}
+            onClick={() => setSection(x.id)}
           >
-            {busy ? "Сохраняем…" : "Сохранить баланс"}
+            {x.label}
           </button>
-          <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
-            Баланс пишется в базу и остаётся после выхода из мини-приложения
+        ))}
+      </div>
+
+      {section === "luck" ? (
+        <div className="admin-luck">
+          <div className="text-xs font-semibold">Моя удача</div>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
+            Только для вашего аккаунта. Остальные игроки играют по честным шансам.
           </p>
+          <label className="admin-luck-row">
+            <span>Апгрейд · всегда выигрыш</span>
+            <input
+              type="checkbox"
+              checked={luck.upgradeForceWin}
+              disabled={luckBusy}
+              onChange={(e) => void saveLuck({ upgradeForceWin: e.target.checked })}
+            />
+          </label>
+          <label className="admin-luck-row">
+            <span>Слоты / рулетка / кости · всегда плюс</span>
+            <input
+              type="checkbox"
+              checked={luck.gamesForceWin}
+              disabled={luckBusy}
+              onChange={(e) => void saveLuck({ gamesForceWin: e.target.checked })}
+            />
+          </label>
+          <div className="admin-luck-cases">
+            <span className="admin-luck-cases-label">Кейсы</span>
+            <div className="admin-luck-chips">
+              {(
+                [
+                  { id: "fair" as const, label: "Честно" },
+                  { id: "always_win" as const, label: "Всегда плюс" },
+                  { id: "best_gift" as const, label: "Топ-подарок" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`admin-luck-chip ${luck.caseMode === opt.id ? "is-active" : ""}`}
+                  disabled={luckBusy}
+                  onClick={() => void saveLuck({ caseMode: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
+      ) : null}
+
+      {section === "withdrawals" ? <AdminWithdrawals /> : null}
+      {section === "referrals" ? <AdminReferrals /> : null}
+
+      {section === "players" ? (
+        <>
+          <div className="admin-user-list">
+            {users.length === 0 && !loading ? (
+              <p className="px-2 py-4 text-center text-xs text-[var(--muted)]">Пока никого нет</p>
+            ) : (
+              users.map((u) => {
+                const active = u.id === selectedId;
+                const label = u.username ? `@${u.username}` : u.displayName;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    className={`admin-user-row ${active ? "is-active" : ""}`}
+                    onClick={() => selectUser(u)}
+                  >
+                    <span className={`admin-online-dot ${u.online ? "is-on" : ""}`} aria-hidden />
+                    <span className="admin-user-meta">
+                      <span className="admin-user-name">{label}</span>
+                      <span className="admin-user-sub">
+                        {u.online ? "в сети" : "не в сети"}
+                        {u.telegramId != null ? ` · ${u.telegramId}` : " · demo"}
+                      </span>
+                    </span>
+                    <span className="admin-user-bal">{formatTon(u.ton)} TON</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {selected ? (
+            <div className="admin-balance">
+              <div className="text-xs font-semibold">
+                Баланс · {selected.username ? `@${selected.username}` : selected.displayName}
+                {selected.id === player.id ? " (вы)" : ""}
+              </div>
+              <label className="exchange-field mt-2">
+                <span>TON</span>
+                <input
+                  inputMode="decimal"
+                  value={tonInput}
+                  onChange={(e) => setTonInput(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-purple mt-3 w-full py-2.5 text-sm"
+                disabled={busy || loading}
+                onClick={() => void saveBalance()}
+              >
+                {busy ? "Сохраняем…" : "Сохранить баланс"}
+              </button>
+              <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
+                Баланс пишется в базу и остаётся после выхода из мини-приложения
+              </p>
+            </div>
+          ) : null}
+        </>
       ) : null}
 
       {status ? (
@@ -1560,7 +1590,7 @@ function AdminPanel({
           {status}
         </p>
       ) : null}
-    </div>
+    </section>
   );
 }
 

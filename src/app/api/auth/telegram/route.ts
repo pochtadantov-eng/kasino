@@ -1,3 +1,4 @@
+import { mayUseApp } from "@/lib/admin";
 import { upsertTelegramPlayer, toSessionPlayer } from "@/lib/players";
 import { bindNewPlayer } from "@/lib/referrals";
 import { writeSession } from "@/lib/session";
@@ -37,6 +38,10 @@ export async function POST(request: Request) {
       }
     }
     return Response.json({ error: validated.reason }, { status: 401 });
+  }
+
+  if (!mayUseApp(validated.user.id)) {
+    return Response.json({ error: "closed" }, { status: 403 });
   }
 
   const displayName =

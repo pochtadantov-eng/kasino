@@ -1,3 +1,4 @@
+import { mayUseApp } from "./admin";
 import { getPlayer, toSessionPlayer } from "./players";
 import { readSession } from "./session";
 import { convertStars } from "./stars";
@@ -19,6 +20,9 @@ export async function requirePlayer(): Promise<
       ok: false,
       response: Response.json({ error: "player_not_found" }, { status: 401 }),
     };
+  }
+  if (!mayUseApp(row.telegram_id == null ? null : Number(row.telegram_id))) {
+    return { ok: false, response: Response.json({ error: "closed" }, { status: 403 }) };
   }
   // Stars held from before (a welcome gift, a payment made without a rate).
   if (Number(row.stars_balance) > 0) {
