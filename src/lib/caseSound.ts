@@ -1,4 +1,4 @@
-/** Case-roll sounds, synthesised with Web Audio so there are no audio files. */
+/** Game sounds on Web Audio: effects are synthesised, the spin music is a file. */
 
 const MUTE_KEY = "caseMuted";
 let ctx: AudioContext | null = null;
@@ -77,6 +77,48 @@ export function spinTickTimes(degrees: number, seconds: number, ease: Bezier, st
 export function playWheelSpin(degrees: number, seconds: number, ease: Bezier) {
   const clicks = spinTickTimes(degrees, seconds, ease).flatMap((at) => playCaseTick(at));
   return () => clicks.forEach((osc) => osc?.stop());
+}
+
+const MUSIC_URL = "/audio/fanfare-circus.mp3";
+const MUSIC_VOLUME = 0.25;
+/** The file opens with half a second of silence. */
+const MUSIC_START = 0.52;
+const MUSIC_FADE = 0.35;
+let music: AudioBuffer | null = null;
+let musicLoading = false;
+
+/** Fetches and decodes the track ahead of the first spin; needs no tap. */
+export async function loadSpinMusic() {
+  if (music || musicLoading || typeof window === "undefined" || !window.OfflineAudioContext) return;
+  musicLoading = true;
+  try {
+    const res = await fetch(MUSIC_URL);
+    if (res.ok) music = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await res.arrayBuffer());
+  } catch {
+    // no music this time; the next visit tries again
+  } finally {
+    musicLoading = false;
+  }
+}
+
+/**
+ * The music under a spin of `seconds`, faded out as the wheel stops. Played
+ * through a gain node because iPhones ignore the volume of an <audio> element.
+ * Returns a way to cut it off.
+ */
+export function playSpinMusic(seconds: number) {
+  if (!ctx || ctx.state !== "running" || !music) return () => {};
+  const source = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  const now = ctx.currentTime;
+  source.buffer = music;
+  gain.gain.setValueAtTime(MUSIC_VOLUME, now);
+  gain.gain.setValueAtTime(MUSIC_VOLUME, now + seconds - MUSIC_FADE);
+  gain.gain.linearRampToValueAtTime(0, now + seconds);
+  source.connect(gain).connect(ctx.destination);
+  source.start(now, MUSIC_START);
+  source.stop(now + seconds);
+  return () => source.stop();
 }
 
 export function playCaseResult(profit: boolean) {

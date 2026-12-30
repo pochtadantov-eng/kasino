@@ -5,7 +5,13 @@ import { TonIcon } from "@/components/TonIcon";
 import { UpgradeOutcome, type GiftSpot } from "@/components/UpgradeOutcome";
 import { SourcePicker, TargetPicker, type SortOrder } from "@/components/UpgradePickers";
 import { SPIN_EASE, UpgradeWheel } from "@/components/UpgradeWheel";
-import { isCaseSoundMuted, playWheelSpin, unlockCaseSound } from "@/lib/caseSound";
+import {
+  isCaseSoundMuted,
+  loadSpinMusic,
+  playSpinMusic,
+  playWheelSpin,
+  unlockCaseSound,
+} from "@/lib/caseSound";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   loadClaimedGifts,
@@ -143,6 +149,7 @@ export function UpgradeEpic({
   }, [initialGift?.id]);
 
   useEffect(() => {
+    void loadSpinMusic();
     return () => {
       if (spinTimer.current) window.clearTimeout(spinTimer.current);
       stopSpinSound.current?.(); // leaving mid-spin silences the wheel
@@ -350,7 +357,12 @@ export function UpgradeEpic({
         spinMs={SPIN_MS}
         onSpinStart={() => {
           if (isCaseSoundMuted()) return;
-          stopSpinSound.current = playWheelSpin(spinDegrees.current, SPIN_MS / 1000, SPIN_EASE);
+          const stopClicks = playWheelSpin(spinDegrees.current, SPIN_MS / 1000, SPIN_EASE);
+          const stopMusic = playSpinMusic(SPIN_MS / 1000);
+          stopSpinSound.current = () => {
+            stopClicks();
+            stopMusic();
+          };
         }}
         source={source}
         target={target}
