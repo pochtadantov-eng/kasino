@@ -3615,7 +3615,7 @@ button.drop:active { transform: scale(0.98); }
 .uo-hammer { position: absolute; top: 30px; right: -34px; width: 110px; height: 110px; transform-origin: 60% 100%; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5)); pointer-events: none; }
 .uo.is-lose .uo-half { animation: none; box-shadow: none; }
 
-.live-online { display: inline-flex; align-items: center; align-self: center; gap: 6px; flex: none; padding-right: 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: #cfd6e4; }
+.live-online { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; align-self: center; gap: 6px; flex: none; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #cfd6e4; }
 .live-online i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22), 0 0 10px rgba(34, 197, 94, 0.7); animation: live-pulse 1.8s ease-in-out infinite; }
 /* the rail starts dimmed and comes up slowly once the splash has gone */
 .live-block .live-rail, .live-block .live-online { animation: live-reveal 1.6s ease 0.25s backwards; }
