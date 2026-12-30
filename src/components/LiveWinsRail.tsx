@@ -33,7 +33,7 @@ export function LiveWinsRail({
       data-tg={inTelegram || undefined}
     >
       <span className="live-online">
-        <b>online</b>
+        <b>Live</b>
         <i aria-hidden />
       </span>
       <div className="live-rail">
