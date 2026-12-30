@@ -52,3 +52,28 @@ export type Rating = {
   /** Current floor in TON of each prize gift, by slug; absent when unknown. */
   prices: Record<string, number>;
 };
+
+/**
+ * The weekly draw ends every Monday at 00:00 UTC. Assumed, not read from anywhere:
+ * change DRAW_END_WEEKDAY / DRAW_END_HOUR_UTC if the real schedule differs.
+ */
+export const DRAW_END_WEEKDAY = 1; // 0 = Sunday, 1 = Monday
+export const DRAW_END_HOUR_UTC = 0;
+
+/** The next draw end strictly after `now` (milliseconds since the epoch). */
+export function nextDrawEnd(now: number): number {
+  const d = new Date(now);
+  const base = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), DRAW_END_HOUR_UTC);
+  const ahead = (DRAW_END_WEEKDAY - d.getUTCDay() + 7) % 7;
+  let end = base + ahead * 86_400_000;
+  if (end <= now) end += 7 * 86_400_000;
+  return end;
+}
+
+export function formatCountdown(ms: number): { days: number; clock: string } {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(total / 86_400);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clock = `${pad(Math.floor((total % 86_400) / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
+  return { days, clock };
+}

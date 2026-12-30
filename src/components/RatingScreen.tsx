@@ -7,7 +7,7 @@ import { Leaderboard } from "@/components/Leaderboard";
 import { NftCut } from "@/components/NftCut";
 import { TonCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
-import { PRIZE_TIERS, prizeFor, type PrizeTier, type Rating, type RatingRow } from "@/lib/ratingShared";
+import { PRIZE_TIERS, formatCountdown, nextDrawEnd, prizeFor, type PrizeTier, type Rating, type RatingRow } from "@/lib/ratingShared";
 import { lastAnswer, loadScreen } from "@/lib/screenData";
 
 const MEDALS = ["gold", "silver", "bronze"] as const;
@@ -73,6 +73,27 @@ function Step({ place, row, prices }: { place: number; row: RatingRow | undefine
   );
 }
 
+function DrawTimer() {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setLeft(nextDrawEnd(Date.now()) - Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (left === null) return null;
+  const { days, clock } = formatCountdown(left);
+  return (
+    <div className="rt-timer">
+      <span>До конца еженедельного розыгрыша</span>
+      <b>
+        {days > 0 ? `${days} д ` : ""}
+        {clock}
+      </b>
+    </div>
+  );
+}
+
 export function RatingScreen() {
   const [data, setData] = useState<Rating | null>(() => lastAnswer<Rating>("/api/rating")?.data ?? null);
   const [failed, setFailed] = useState(false);
@@ -105,6 +126,8 @@ export function RatingScreen() {
   return (
     <section className="fade-up px-4 pb-4 pt-1">
       <h2 className="section-title">Битва за 1 место</h2>
+
+      <DrawTimer />
 
       <div className="acc-tabs rt-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={list === "spent"} onClick={() => setList("spent")}>
