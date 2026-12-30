@@ -51,6 +51,21 @@ export function LiveWinsRail({
   );
 }
 
+function GiftStill({ slug }: { slug?: string }) {
+  const [own, setOwn] = useState(Boolean(slug));
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={own ? `/art/gifts/${slug}.webp` : "/art/gem.png"}
+      alt=""
+      className="live-win-img"
+      width={72}
+      height={72}
+      onError={() => setOwn(false)}
+    />
+  );
+}
+
 function LiveWinTile({ win }: { win: LiveWin }) {
   const hi = win.imageUrl ? sharpenGiftUrl(win.imageUrl, "large") : "";
   const mid = win.imageUrl
@@ -89,9 +104,9 @@ function LiveWinTile({ win }: { win: LiveWin }) {
             }}
           />
         ) : isGift ? (
-          // the picture did not load: a neutral gem, never a Stars tile for a gift
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src="/art/gem.png" alt="" className="live-win-img" width={72} height={72} />
+          // Fragment's picture did not load (blocked for some people): our own cut of the
+          // collection, and a neutral gem only if that is missing too
+          <GiftStill slug={win.slug} />
         ) : win.kind === "ton" ? (
           <span className="live-win-icon-wrap live-win-icon-ton">
             <TonIcon size={30} />

@@ -133,6 +133,7 @@ export type LiveWin = {
   subtitle?: string;
   nft?: boolean;
   nftId?: number;
+  slug?: string;
   imageUrl?: string;
   thumbUrl?: string;
 };

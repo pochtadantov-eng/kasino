@@ -36,6 +36,7 @@ export async function GET() {
     subtitle: r.name,
     nft: true,
     nftId: r.nft_id,
+    slug: r.slug,
     imageUrl: giftImageUrl(r.slug, r.nft_id, "large"),
     thumbUrl: giftImageUrl(r.slug, r.nft_id, "medium"),
   }));
