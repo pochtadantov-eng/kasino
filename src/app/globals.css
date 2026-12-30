@@ -3212,6 +3212,7 @@ button.drop:active { transform: scale(0.98); }
 }
 
 .case-card-meta {
+  margin-bottom: 6px;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.65);
 }
@@ -3222,7 +3223,8 @@ button.drop:active { transform: scale(0.98); }
   justify-content: center;
   gap: 5px;
   width: 100%;
-  margin-top: 6px;
+  /* a two-line name must not leave the neighbour's button higher */
+  margin-top: auto;
   padding: 8px 6px;
   border-radius: 999px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--case-accent) 80%, #fff), color-mix(in srgb, var(--case-accent) 85%, #000));
