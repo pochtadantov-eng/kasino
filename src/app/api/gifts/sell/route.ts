@@ -4,6 +4,7 @@ import { fetchGiftFloors } from "@/lib/giftFloors";
 import { getOwnedGift, giftValueTon, restoreGift, takeGift } from "@/lib/giftInventory";
 import { creditBalance, toSessionPlayer } from "@/lib/players";
 import { rateLimit } from "@/lib/rate-limit";
+import { sellPayout } from "@/lib/sellRate";
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   const floors = await fetchGiftFloors();
-  const amount = giftValueTon(owned, floors.bySlug);
+  const amount = sellPayout(giftValueTon(owned, floors.bySlug));
   if (!(amount > 0)) return Response.json({ error: "bad_amount" }, { status: 400 });
 
   const taken = await takeGift(auth.player.id, giftId);

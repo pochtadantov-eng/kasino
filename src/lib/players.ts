@@ -71,7 +71,7 @@ export async function upsertTelegramPlayer(input: {
   const id = `tg_${input.telegramId}`;
   const rows = await sql<Player & { inserted: boolean }>(
     `insert into players (id, telegram_id, username, display_name, stars_balance, ton_balance, photo_url)
-     values ($1, $2, $3, $4, 50, 1, $5)
+     values ($1, $2, $3, $4, 0, 0, $5)
      on conflict (telegram_id) do update set
        username = excluded.username,
        display_name = excluded.display_name,

@@ -46,13 +46,6 @@ export function toGiftDto(row: GiftRow): GiftDto {
   };
 }
 
-const STARTERS = [
-  { slug: "scaredcat", name: "Scared Cat", model: "Midnight", nftId: 182, multiplier: 2.7 },
-  { slug: "homemadecake", name: "Homemade Cake", model: "Cherry Kiss", nftId: 88, multiplier: 1.4 },
-  { slug: "lootbag", name: "Loot Bag", model: "Lucky", nftId: 64, multiplier: 1.8 },
-  { slug: "nekohelmet", name: "Neko Helmet", model: "Meow", nftId: 128, multiplier: 2.1 },
-];
-
 export async function grantGift(
   playerId: string,
   input: {
@@ -87,25 +80,6 @@ export async function grantGift(
     ],
   );
   return toGiftDto(rows[0]!);
-}
-
-/** Starter set is granted exactly once per player and is bound (not sellable). */
-export async function ensureStarterGifts(playerId: string): Promise<void> {
-  const marked = await sql<{ key: string }>(
-    `insert into app_kv (key, value, updated_at) values ($1, '1', now())
-     on conflict (key) do nothing
-     returning key`,
-    [`gift_starters:${playerId}`],
-  );
-  if (!marked[0]) return;
-  for (const s of STARTERS) {
-    await grantGift(playerId, {
-      ...s,
-      id: `starter:${playerId}:${s.slug}`,
-      source: "starter",
-      sellable: false,
-    });
-  }
 }
 
 export async function listGifts(playerId: string): Promise<GiftDto[]> {

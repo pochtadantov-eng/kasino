@@ -14,6 +14,7 @@ import { LockIcon } from "@/components/ClosedMark";
 import { FREE_CASE } from "@/lib/cases";
 import { prefetchScreens } from "@/lib/screenData";
 import { CLOSED } from "@/lib/closedGames";
+import { sellPayout } from "@/lib/sellRate";
 import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
@@ -1183,7 +1184,7 @@ function InventoryScreen({
                     className="btn gift-btn gift-btn-sell"
                     onClick={() => setSheet({ kind: "sell", gift: g })}
                   >
-                    Продать {price.toFixed(2)} <TonIcon size={11} />
+                    Продать {sellPayout(price).toFixed(2)} <TonIcon size={11} />
                   </button>
                   <button
                     type="button"
@@ -1217,7 +1218,7 @@ function InventoryScreen({
             <p className="inv-sheet-text">
               {sheet.gift.name} · {sheet.gift.model}
               <br />
-              Получите {priceOf(sheet.gift).toFixed(2)} TON на баланс
+              Получите {sellPayout(priceOf(sheet.gift)).toFixed(2)} TON на баланс (комиссия 10%)
               {floorSource ? (
                 <>
                   <br />
