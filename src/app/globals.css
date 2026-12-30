@@ -1838,6 +1838,16 @@ body {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(167, 139, 250, 0.28);
 }
+.wd-row.is-request { flex-wrap: wrap; }
+.wd-row.is-request .wd-meta b { white-space: normal; }
+.wd-cancel { flex: none; max-width: 92px; padding: 8px 10px; border: 1px solid rgba(248, 113, 113, 0.5); border-radius: 12px; background: rgba(248, 113, 113, 0.12); color: #fca5a5; font-family: inherit; font-size: 11.5px; font-weight: 850; line-height: 1.25; }
+.wd-progress { flex-basis: 100%; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.wd-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.wd-steps i { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+.wd-steps i.is-on { background: #4ade80; box-shadow: 0 0 8px rgba(74, 222, 128, 0.45); }
+.wd-ask { z-index: 130; }
+.wd-ask-title { margin: 0; }
+.wd-yes { border: 0; border-radius: 999px; background: #ef4444; color: #fff; }
 .wd-img { width: 52px; height: 52px; flex: none; border-radius: 12px; object-fit: cover; }
 .wd-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 .wd-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: #fff; }
@@ -3430,6 +3440,8 @@ button.drop:active { transform: scale(0.98); }
 .rt-step .rt-prize { width: 66px; height: 66px; }
 .rt-step.is-gold .rt-prize { width: 82px; height: 82px; }
 .rt-step .rt-prize { animation: drop-float 2.8s ease-in-out infinite; }
+.rt-prize:empty { background: var(--still) center / contain no-repeat; }
+.rt-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 18px; }
 .rt-prize-name { font-size: 10.5px; font-weight: 800; color: var(--medal); }
 .rt-price { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 15px; font-weight: 900; color: #fff; }
 .rt-tier-head .rt-price { margin-left: auto; }

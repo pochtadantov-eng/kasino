@@ -2,11 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { TonIcon } from "@/components/TonIcon";
-import { LEADERBOARD_DEFAULT_LIMIT, type LeaderboardEntry } from "@/lib/leaderboardShared";
+import type { Winner } from "@/lib/ratingShared";
 
-function Avatar({ entry }: { entry: LeaderboardEntry }) {
+function Avatar({ entry }: { entry: Winner }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (entry.avatarUrl && broken !== entry.avatarUrl) {
     return (
@@ -22,29 +22,11 @@ function Avatar({ entry }: { entry: LeaderboardEntry }) {
   return <span className="rt-ava">{Array.from(entry.nickname)[0]?.toUpperCase()}</span>;
 }
 
-export function Leaderboard({ limit = LEADERBOARD_DEFAULT_LIMIT }: { limit?: number }) {
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-
-  useEffect(() => {
-    const abort = new AbortController();
-    async function load() {
-      try {
-        const res = await fetch(`/api/leaderboard?limit=${limit}`, { cache: "no-store", signal: abort.signal });
-        if (!res.ok) return;
-        const data = (await res.json()) as { entries: LeaderboardEntry[] };
-        setEntries(data.entries);
-      } catch {
-        // keeps what is already shown
-      }
-    }
-    void load();
-    return () => abort.abort();
-  }, [limit]);
-
+export function Leaderboard({ entries }: { entries: Winner[] }) {
   return (
-    <ol className="list-none px-4">
+    <ol className="list-none">
       {entries.map((entry, i) => (
-        <li key={entry.id} className="rt-row">
+        <li key={entry.id} className={`rt-row${entry.me ? " is-me" : ""}`}>
           <b>{i + 1}</b>
           <Avatar entry={entry} />
           <span className="rt-name">{entry.nickname}</span>

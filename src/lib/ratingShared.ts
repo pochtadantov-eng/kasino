@@ -33,8 +33,20 @@ export type RatingRow = {
   me: boolean;
 };
 
+export type Winner = {
+  id: string;
+  nickname: string;
+  avatarUrl: string | null;
+  /** TON won over all games. */
+  totalWon: number;
+  me: boolean;
+};
+
+export const WINNERS_SIZE = 10;
+
 export type Rating = {
   rows: RatingRow[];
+  winners: Winner[];
   /** The asking player, also when below the last place; null place: nothing spent. */
   me: { place: number | null; spent: number };
   /** Current floor in TON of each prize gift, by slug; absent when unknown. */

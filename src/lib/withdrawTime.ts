@@ -5,6 +5,17 @@ export const SUPPORT_USERNAME = "bragro";
 export const WITHDRAW_MIN_MINUTES = 37 * 60;
 export const WITHDRAW_MAX_MINUTES = 66 * 60;
 
+/** The four bars of a request, in order. */
+export const WITHDRAW_STEPS = [
+  "Заявка подана",
+  "Заявка рассматривается",
+  "Заявка подтверждена",
+  "Вывод завершён",
+] as const;
+
+/** From here on the gift may already be on its way, so the player cannot cancel. */
+export const WITHDRAW_LOCKED_STAGE = 3;
+
 export type Withdrawal = {
   id: string;
   slug: string;
@@ -14,7 +25,9 @@ export type Withdrawal = {
   waitMinutes: number;
   /** Zero or less once the promised time has passed. */
   minutesLeft: number;
-  status: "pending" | "sent" | "returned";
+  status: "pending" | "sent" | "returned" | "cancelled";
+  /** Meaningful while pending: 1 filed, 2 under review, 3 confirmed. */
+  stage: number;
 };
 
 export type AdminWithdrawal = Withdrawal & {

@@ -1,7 +1,7 @@
 import { adminTelegramIds } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { fetchGiftFloors } from "@/lib/giftFloors";
-import { PRIZE_TIERS, RATING_SIZE, type Rating } from "@/lib/ratingShared";
+import { PRIZE_TIERS, RATING_SIZE, WINNERS_SIZE, type Rating } from "@/lib/ratingShared";
 
 type Row = {
   id: string;
@@ -40,6 +40,19 @@ export async function getRating(playerId: string): Promise<Rating> {
      order by r.place`,
     [adminTelegramIds(), RATING_SIZE, playerId],
   );
+  // counted from the games themselves, over the same players as the rating
+  const winners = await sql<Omit<Row, "spent" | "place"> & { won: string | number }>(
+    `select p.id, p.username, p.display_name, p.photo_url, sum(b.payout) as won
+     from bets b
+     join players p on p.id = b.player_id
+     where b.currency = 'ton' and p.telegram_id is not null
+       and not (p.telegram_id = any($1::bigint[]))
+     group by p.id
+     having sum(b.payout) > 0
+     order by won desc, max(b.created_at), p.id
+     limit $2`,
+    [adminTelegramIds(), WINNERS_SIZE],
+  );
   const mine = rows.find((r) => r.id === playerId);
   const floors = (await floorsReply).bySlug;
   const prices = Object.fromEntries(
@@ -55,6 +68,13 @@ export async function getRating(playerId: string): Promise<Rating> {
         spent: Number(r.spent),
         me: r.id === playerId,
       })),
+    winners: winners.map((w) => ({
+      id: w.id,
+      nickname: w.username || w.display_name,
+      avatarUrl: w.photo_url,
+      totalWon: Number(w.won),
+      me: w.id === playerId,
+    })),
     me: { place: mine ? Number(mine.place) : null, spent: mine ? Number(mine.spent) : 0 },
     prices,
   };

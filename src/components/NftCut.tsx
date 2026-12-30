@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { loadAnimationJson, loadLottie } from "@/components/GiftLottie";
 import { giftImageUrl } from "@/lib/telegramGifts";
 
@@ -35,11 +35,13 @@ export function NftCut({
   nftId,
   animated = false,
   className,
+  style,
 }: {
   slug: string;
   nftId: number;
   animated?: boolean;
   className?: string;
+  style?: CSSProperties;
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const [failed, setFailed] = useState(false);
@@ -87,5 +89,5 @@ export function NftCut({
   }, [slug, nftId, animated]);
 
   if (failed) return <GiftCut slug={slug} className={className} />;
-  return <span ref={box} className={className} aria-hidden />;
+  return <span ref={box} className={className} style={style} aria-hidden />;
 }

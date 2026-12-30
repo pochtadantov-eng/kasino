@@ -1,6 +1,6 @@
 import { isOperator } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
-import { closeWithdrawal, listOpenWithdrawals } from "@/lib/withdrawals";
+import { advanceWithdrawal, closeWithdrawal, listOpenWithdrawals } from "@/lib/withdrawals";
 
 async function requireOperator() {
   const auth = await requirePlayer();
@@ -26,11 +26,18 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { id?: string; outcome?: string } | null;
   const id = typeof body?.id === "string" ? body.id : "";
   const outcome = body?.outcome;
-  if (!id || id.length > 80 || (outcome !== "sent" && outcome !== "returned")) {
+  const known = outcome === "review" || outcome === "approve" || outcome === "sent" || outcome === "returned";
+  if (!id || id.length > 80 || !known) {
     return Response.json({ error: "bad_request" }, { status: 400 });
   }
 
-  if (!(await closeWithdrawal(id, outcome))) {
+  const done =
+    outcome === "review"
+      ? await advanceWithdrawal(id, 2)
+      : outcome === "approve"
+        ? await advanceWithdrawal(id, 3)
+        : await closeWithdrawal(id, outcome);
+  if (!done) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   return Response.json({ ok: true });
