@@ -7,7 +7,7 @@ import {
   setDemoLiveFeed,
   subscribeLiveFeed,
 } from "@/lib/liveFeedStore";
-import { sharpenGiftUrl, type LiveWin } from "@/lib/telegramGifts";
+import { type LiveWin } from "@/lib/telegramGifts";
 import { StarIcon, TonIcon } from "@/components/TonIcon";
 
 export function LiveWinsRail({
@@ -72,18 +72,6 @@ function GiftStill({ slug }: { slug?: string }) {
 }
 
 function LiveWinTile({ win }: { win: LiveWin }) {
-  const hi = win.imageUrl ? sharpenGiftUrl(win.imageUrl, "large") : "";
-  const mid = win.imageUrl
-    ? sharpenGiftUrl(win.imageUrl, "medium")
-    : win.thumbUrl
-      ? sharpenGiftUrl(win.thumbUrl, "medium")
-      : "";
-  const [src, setSrc] = useState(hi || mid);
-
-  useEffect(() => {
-    setSrc(hi || mid);
-  }, [hi, mid, win.id]);
-
   const isGift = win.kind === "gift";
 
   return (
@@ -92,25 +80,7 @@ function LiveWinTile({ win }: { win: LiveWin }) {
       title={`${win.title}${win.subtitle ? ` · ${win.subtitle}` : ""}`}
     >
       <div className="live-win-media">
-        {isGift && src ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={src}
-            srcSet={mid && hi ? `${mid} 1x, ${hi} 2x` : undefined}
-            alt=""
-            className="live-win-img"
-            width={72}
-            height={72}
-            loading="eager"
-            decoding="async"
-            onError={() => {
-              if (src === hi && mid && mid !== hi) setSrc(mid);
-              else setSrc("");
-            }}
-          />
-        ) : isGift ? (
-          // Fragment's picture did not load (blocked for some people): our own cut of the
-          // collection, and a neutral gem only if that is missing too
+        {isGift ? (
           <GiftStill slug={win.slug} />
         ) : win.kind === "ton" ? (
           <span className="live-win-icon-wrap live-win-icon-ton">
