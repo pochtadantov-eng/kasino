@@ -44,6 +44,7 @@ export function LiveWinsRail({
           {snap.wins.map((win) => (
             <LiveWinTile key={win.id} win={win} />
           ))}
+          {snap.wins.length === 0 ? <span className="live-empty">Здесь появятся выигрыши игроков</span> : null}
         </div>
       </div>
     </div>
