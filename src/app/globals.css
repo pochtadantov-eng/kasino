@@ -3664,16 +3664,27 @@ button.drop:active { transform: scale(0.98); }
 .pf-row > span:last-child { font-size: 22px; color: #a78bfa; }
 .pf-row.is-admin { border-color: rgba(248, 113, 113, 0.35); }
 .pf-sub { margin: 18px 0 8px; font-size: 14px; font-weight: 800; }
-.pf-levels { display: flex; flex-direction: column; gap: 6px; }
-.pf-level { --lv: #888; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03); opacity: 0.7; }
-.pf-level.is-now { opacity: 1; border-color: var(--lv); background: color-mix(in srgb, var(--lv) 14%, transparent); }
-.pf-level.is-done { opacity: 0.9; }
-.pf-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lv); }
-.pf-level-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.pf-level-main b { font-size: 13.5px; }
-.pf-level-main small { font-size: 11px; color: var(--muted); }
-.pf-level-perks { display: flex; flex-direction: column; align-items: flex-end; max-width: 56%; font-size: 12px; font-weight: 700; color: #cfd6e4; text-align: right; }
-.pf-level-perks small { font-size: 10.5px; font-weight: 500; color: #8b93a5; }
+.pf-levels { display: flex; flex-direction: column; gap: 10px; }
+.pf-level { --lv: #888; position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 14px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.07); background: linear-gradient(135deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015)); overflow: hidden; }
+.pf-level::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--lv); opacity: 0.35; }
+.pf-level.is-now { border-color: color-mix(in srgb, var(--lv) 70%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--lv) 24%, #15131d), #15131d 75%); box-shadow: 0 8px 28px color-mix(in srgb, var(--lv) 22%, transparent); }
+.pf-level.is-now::before { opacity: 1; }
+.pf-level.is-done::before { opacity: 0.7; }
+.pf-level.is-locked { opacity: 0.8; }
+.pf-level-main { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; }
+.pf-level-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pf-level-head b { font-size: 16px; font-weight: 800; }
+.pf-level-head em { font-style: normal; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #cfd6e4; }
+.pf-level.is-now .pf-level-head em { background: var(--lv); color: #14100a; }
+.pf-level.is-done .pf-level-head em { background: rgba(61, 220, 151, 0.16); color: #3ddc97; }
+.pf-level-main > small { font-size: 11.5px; color: var(--muted); }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.pf-chips i { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); color: #d7dcea; }
+.pf-chips i.is-vip { background: rgba(192, 132, 252, 0.18); color: #d8b4fe; }
+.pf-level .pf-bar { margin-top: 4px; }
+.pf-card-title { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.pf-card-title small { font-size: 11px; color: var(--muted); }
+.pf-card-title b { font-size: 22px; font-weight: 900; color: var(--lv); }
 .pf-note { margin-top: 10px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
 
 /* Rewards */

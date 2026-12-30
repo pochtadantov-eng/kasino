@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LevelGem } from "@/components/LevelGem";
 import { TonIcon } from "@/components/TonIcon";
 import { levelFor, levelProgress, LEVELS, TICKETS_PER_STEP, DEPOSIT_STEP_TON, VIP_MIN_LEVEL } from "@/lib/levels";
 import type { ProfileData } from "@/lib/rewardsShared";
@@ -58,7 +59,11 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
 
       <div className="pf-card" style={{ "--lv": level.color } as React.CSSProperties}>
         <div className="pf-card-top">
-          <span className="pf-badge">{level.name}</span>
+          <LevelGem level={level.index} size={64} />
+          <span className="pf-card-title">
+            <small>Ваш уровень</small>
+            <b>{level.name}</b>
+          </span>
           <span className="pf-name">{data.name}</span>
         </div>
         <div className="pf-bar" aria-hidden>
@@ -99,29 +104,31 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
 
       <h3 className="pf-sub">Уровни</h3>
       <div className="pf-levels">
-        {LEVELS.map((l) => (
-          <div
-            key={l.index}
-            className={`pf-level${l.index === level.index ? " is-now" : ""}${l.index < level.index ? " is-done" : ""}`}
-            style={{ "--lv": l.color } as React.CSSProperties}
-          >
-            <span className="pf-dot" aria-hidden />
-            <span className="pf-level-main">
-              <b>{l.name}</b>
-              <small>
-                {l.to === null ? `от ${num(l.from, 0)} TON` : `${num(l.from, 0)}–${num(l.to, 0)} TON`}
-              </small>
-            </span>
-            <span className="pf-level-perks">
-              {l.index === level.index ? "текущий" : l.index < level.index ? "получено" : "🔒"}
-              <small>
-                {l.reward ? `+${num(l.reward, 0)} билетов` : "старт"}
-                {l.ticketBonus ? ` · +${l.ticketBonus}% к билетам за депозит` : ""}
-                {l.index >= VIP_MIN_LEVEL ? " · VIP-розыгрыши" : ""}
-              </small>
-            </span>
-          </div>
-        ))}
+        {LEVELS.map((l) => {
+          const state = l.index === level.index ? "now" : l.index < level.index ? "done" : "locked";
+          return (
+            <div key={l.index} className={`pf-level is-${state}`} style={{ "--lv": l.color } as React.CSSProperties}>
+              <LevelGem level={l.index} size={52} locked={state === "locked"} />
+              <span className="pf-level-main">
+                <span className="pf-level-head">
+                  <b>{l.name}</b>
+                  <em>{state === "now" ? "Текущий" : state === "done" ? "Получено" : "🔒"}</em>
+                </span>
+                <small>{l.to === null ? `от ${num(l.from, 0)} TON оборота` : `${num(l.from, 0)} – ${num(l.to, 0)} TON оборота`}</small>
+                <span className="pf-chips">
+                  <i>{l.reward ? `+${num(l.reward, 0)} билетов` : "стартовый уровень"}</i>
+                  {l.ticketBonus ? <i>+{l.ticketBonus}% к билетам за депозит</i> : null}
+                  {l.index >= VIP_MIN_LEVEL ? <i className="is-vip">VIP-розыгрыши</i> : null}
+                </span>
+                {state === "now" && l.to !== null ? (
+                  <span className="pf-bar" aria-hidden>
+                    <i style={{ width: `${Math.round(progress * 100)}%` }} />
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          );
+        })}
       </div>
       <p className="pf-note">
         Уровень растёт от суммы всех ваших ставок в TON, включая кейсы и апгрейды. За каждый новый уровень один раз
