@@ -33,6 +33,27 @@ let demoSequence = 0;
 let nextSlideAt = 0;
 let slideTimer: number | undefined;
 const seen = new Set<string>();
+const PERSIST_KEY = "kasino-live-feed-v1";
+
+function persistWins() {
+  try {
+    localStorage.setItem(PERSIST_KEY, JSON.stringify(wins));
+  } catch {
+    /* storage may be unavailable in private webviews */
+  }
+}
+
+function restoreWins() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PERSIST_KEY) || "[]") as LiveWin[];
+    if (!Array.isArray(saved)) return;
+    wins = saved.filter((win) => win && typeof win.id === "string").slice(0, MAX_ITEMS);
+    for (const win of wins) seen.add(win.id);
+    loaded = wins.length > 0;
+  } catch {
+    /* ignore invalid or unavailable persisted state */
+  }
+}
 let snapshot: LiveFeedSnapshot = { wins, shift, animate };
 const listeners = new Set<Listener>();
 
@@ -49,6 +70,7 @@ function push(win: LiveWin) {
   animate = false;
   shift = -STEP_PX;
   wins = [win, ...wins].slice(0, MAX_ITEMS);
+  persistWins();
   emit();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -115,6 +137,7 @@ async function poll() {
           (a, b) => Number(rareSlugs.has(a.slug ?? "")) - Number(rareSlugs.has(b.slug ?? "")),
         );
         wins = ordered.slice(0, MAX_ITEMS);
+        persistWins();
         emit();
       } else if (fresh.length) {
         // oldest first, so they arrive in the order they were won
@@ -139,6 +162,7 @@ export function getLiveFeedStepPx() {
 export function ensureLiveFeedRunning() {
   if (typeof window === "undefined" || started) return;
   started = true;
+  restoreWins();
   nextSlideAt = Date.now() + gap();
   schedule();
   void poll();
