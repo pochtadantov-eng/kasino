@@ -17,6 +17,9 @@ import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
 import { AccountSheet } from "@/components/AccountSheet";
+import { AdminReferrals } from "@/components/AdminReferrals";
+import { InviteScreen } from "@/components/InviteScreen";
+import { RatingScreen } from "@/components/RatingScreen";
 import { AdminWithdrawals, SupportNote } from "@/components/Withdrawals";
 import { formatWait, type Withdrawal } from "@/lib/withdrawTime";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
@@ -63,6 +66,7 @@ declare global {
           user?: { first_name?: string; username?: string; photo_url?: string };
         };
         openInvoice?: (url: string, cb?: (status: string) => void) => void;
+        openTelegramLink?: (url: string) => void;
         HapticFeedback?: { impactOccurred: (style: string) => void };
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
@@ -749,12 +753,7 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "rating" ? (
-        <Placeholder
-          title="Рейтинг"
-          text="Таблица лидеров появится здесь — топ по выигрышам за сутки."
-        />
-      ) : null}
+      {tab === "rating" ? <RatingScreen /> : null}
 
       {tab === "inventory" ? (
         <InventoryScreen
@@ -780,12 +779,7 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "invite" ? (
-        <Placeholder
-          title="Пригласить"
-          text="Скоро: реферальная ссылка и бонусы за друзей."
-        />
-      ) : null}
+      {tab === "invite" ? <InviteScreen /> : null}
 
       {tab === "rewards" ? (
         <Placeholder
@@ -1501,6 +1495,7 @@ function AdminPanel({
       </div>
 
       <AdminWithdrawals />
+      <AdminReferrals />
 
       <div className="admin-user-list mt-3">
         {users.length === 0 && !loading ? (

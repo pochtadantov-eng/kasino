@@ -65,17 +65,25 @@ export async function upsertTelegramPlayer(input: {
   telegramId: number;
   username?: string;
   displayName: string;
-}): Promise<Player> {
+  photoUrl?: string;
+}): Promise<Player & { inserted: boolean }> {
   const id = `tg_${input.telegramId}`;
-  const rows = await sql<Player>(
-    `insert into players (id, telegram_id, username, display_name, stars_balance, ton_balance)
-     values ($1, $2, $3, $4, 50, 1)
+  const rows = await sql<Player & { inserted: boolean }>(
+    `insert into players (id, telegram_id, username, display_name, stars_balance, ton_balance, photo_url)
+     values ($1, $2, $3, $4, 50, 1, $5)
      on conflict (telegram_id) do update set
        username = excluded.username,
        display_name = excluded.display_name,
+       photo_url = excluded.photo_url,
        updated_at = now()
-     returning *`,
-    [id, input.telegramId, input.username ?? null, input.displayName],
+     returning *, (xmax = 0) as inserted`,
+    [
+      id,
+      input.telegramId,
+      input.username ?? null,
+      input.displayName,
+      input.photoUrl?.startsWith("https://") ? input.photoUrl : null,
+    ],
   );
   return rows[0];
 }
