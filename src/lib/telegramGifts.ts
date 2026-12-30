@@ -136,6 +136,8 @@ export type LiveWin = {
   slug?: string;
   imageUrl?: string;
   thumbUrl?: string;
+  /** Generated sample tile for demo accounts; never a real payout. */
+  demo?: boolean;
 };
 
 let winSeq = 0;

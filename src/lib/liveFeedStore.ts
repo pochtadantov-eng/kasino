@@ -1,13 +1,17 @@
 /**
  * Live gift rail: the gifts real players won in cases and upgrades, newest first.
- * New wins slide in from the left; nothing is generated on the device.
+ * New wins slide in from the left, one every 3-5 seconds.
+ * Real wins always come from the server. Sample gifts (flagged `demo`) are generated
+ * only while a demo account is open, so a real-money player never sees invented wins.
  */
 
-import type { LiveWin } from "@/lib/telegramGifts";
+import { createReadyLiveWin, type LiveWin } from "@/lib/telegramGifts";
 
 const MAX_ITEMS = 16;
 const STEP_PX = 68;
-const POLL_MS = 8000;
+const POLL_MS = 4000;
+const MIN_GAP_MS = 3000;
+const MAX_GAP_MS = 5000;
 
 export type LiveFeedSnapshot = {
   wins: LiveWin[];
@@ -24,6 +28,9 @@ let busy = false;
 let started = false;
 let loaded = false;
 let queue: LiveWin[] = [];
+let demoFeed = false;
+let nextSlideAt = 0;
+let slideTimer: number | undefined;
 const seen = new Set<string>();
 let snapshot: LiveFeedSnapshot = { wins, shift, animate };
 const listeners = new Set<Listener>();
@@ -33,11 +40,11 @@ function emit() {
   for (const l of listeners) l();
 }
 
-function slideIn() {
-  if (busy) return;
-  const win = queue.shift();
-  if (!win) return;
-  busy = true;
+function gap() {
+  return MIN_GAP_MS + Math.random() * (MAX_GAP_MS - MIN_GAP_MS);
+}
+
+function push(win: LiveWin) {
   animate = false;
   shift = -STEP_PX;
   wins = [win, ...wins].slice(0, MAX_ITEMS);
@@ -49,10 +56,33 @@ function slideIn() {
       emit();
     });
   });
-  window.setTimeout(() => {
-    busy = false;
-    slideIn();
-  }, 700);
+}
+
+/** One tile every 3-5 s: queued real wins first, then a sample gift if this is a demo account. */
+function schedule() {
+  if (slideTimer !== undefined) return;
+  const wait = Math.max(0, nextSlideAt - Date.now());
+  slideTimer = window.setTimeout(async () => {
+    slideTimer = undefined;
+    let win = queue.shift();
+    if (!win && demoFeed) {
+      try {
+        win = { ...(await createReadyLiveWin()), demo: true };
+      } catch {
+        win = undefined;
+      }
+    }
+    if (win) push(win);
+    nextSlideAt = Date.now() + gap();
+    schedule();
+  }, wait);
+}
+
+/** Turn sample gifts on for demo accounts and off for real-money accounts. */
+export function setDemoLiveFeed(on: boolean) {
+  demoFeed = on;
+  if (!on) wins = wins.filter((w) => !w.demo);
+  emit();
 }
 
 async function poll() {
@@ -70,7 +100,6 @@ async function poll() {
       } else if (fresh.length) {
         // oldest first, so they arrive in the order they were won
         queue.push(...fresh.reverse());
-        slideIn();
       }
     }
   } catch {
@@ -91,6 +120,8 @@ export function getLiveFeedStepPx() {
 export function ensureLiveFeedRunning() {
   if (typeof window === "undefined" || started) return;
   started = true;
+  nextSlideAt = Date.now() + gap();
+  schedule();
   void poll();
 }
 
