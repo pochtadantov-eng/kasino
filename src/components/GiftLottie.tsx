@@ -25,7 +25,7 @@ export function loadAnimationJson(
   const key = `${slug}-${nftId}`;
   let hit = jsonCache.get(key);
   if (!hit) {
-    hit = fetch(`https://nft.fragment.com/gift/${key}.lottie.json`)
+    hit = fetch(`/api/gift-image?slug=${slug}&id=${nftId}&q=lottie`)
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null);
     jsonCache.set(key, hit);

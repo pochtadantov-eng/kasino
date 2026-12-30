@@ -142,7 +142,8 @@ let winSeq = 0;
 
 export type GiftImageQuality = "small" | "medium" | "large" | "webp";
 
-export function giftImageUrl(
+/** The picture's real address on Fragment. Only servers should fetch this. */
+export function fragmentGiftUrl(
   slug: string,
   nftId: number,
   quality: GiftImageQuality = "large",
@@ -151,6 +152,18 @@ export function giftImageUrl(
     return `https://nft.fragment.com/gift/${slug}-${nftId}.webp`;
   }
   return `https://nft.fragment.com/gift/${slug}-${nftId}.${quality}.jpg`;
+}
+
+/**
+ * Where a browser loads a gift picture: our own server, which fetches it from Fragment.
+ * Some networks cannot reach Fragment, which left those players with empty gifts.
+ */
+export function giftImageUrl(
+  slug: string,
+  nftId: number,
+  quality: GiftImageQuality = "large",
+) {
+  return `/api/gift-image?slug=${slug}&id=${nftId}&q=${quality === "small" ? "medium" : quality}`;
 }
 
 /** Bump Fragment gift CDN URLs from .small to a sharper variant. */
@@ -194,8 +207,10 @@ export async function pickExistingGiftNft(
   for (let i = 0; i < attempts; i += 1) {
     const nftId = 1 + Math.floor(Math.random() * cap);
     const imageUrl = giftImageUrl(slug, nftId, "large");
+    // a server asks Fragment itself; a browser asks our server
+    const probe = typeof window === "undefined" ? fragmentGiftUrl(slug, nftId, "large") : imageUrl;
     try {
-      const res = await fetch(imageUrl, { method: "HEAD", cache: "no-store" });
+      const res = await fetch(probe, { method: "HEAD", cache: "no-store" });
       const type = res.headers.get("content-type") || "";
       if (res.ok && type.includes("image")) {
         return { nftId, imageUrl };

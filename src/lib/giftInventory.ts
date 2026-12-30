@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "@/lib/db";
 import { giftTonPrice } from "@/lib/upgradeOdds";
-import { GIFT_COLLECTIONS, giftImageUrl } from "@/lib/telegramGifts";
+import { GIFT_COLLECTIONS, fragmentGiftUrl } from "@/lib/telegramGifts";
 
 export type GiftRow = {
   id: string;
@@ -73,7 +73,7 @@ export async function grantGift(
       input.name,
       input.model,
       input.nftId,
-      giftImageUrl(input.slug, input.nftId, "large"),
+      fragmentGiftUrl(input.slug, input.nftId, "large"),
       input.multiplier,
       input.source,
       input.sellable,
