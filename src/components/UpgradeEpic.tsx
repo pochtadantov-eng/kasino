@@ -6,9 +6,7 @@ import { UpgradeOutcome, type GiftSpot } from "@/components/UpgradeOutcome";
 import { SourcePicker, TargetPicker, type SortOrder } from "@/components/UpgradePickers";
 import { SPIN_EASE, UpgradeWheel } from "@/components/UpgradeWheel";
 import {
-  isCaseSoundMuted,
-  loadSpinMusic,
-  playSpinMusic,
+  loopMusic,
   playWheelSpin,
   unlockCaseSound,
 } from "@/lib/caseSound";
@@ -110,6 +108,11 @@ async function buildTargetPool(): Promise<UpgradeTarget[]> {
   return Promise.all([...midRare, ...commons].map((c) => pickTarget(c)));
 }
 
+function giftCount(n: number) {
+  const word = n % 10 === 1 && n % 100 !== 11 ? "подарок" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 > 20) ? "подарка" : "подарков";
+  return `${n} ${word}`;
+}
+
 export function UpgradeEpic({
   initialGift,
   onOpenInventory,
@@ -117,7 +120,8 @@ export function UpgradeEpic({
   initialGift: ClaimedGift | null;
   onOpenInventory: () => void;
 }) {
-  const [source, setSource] = useState<ClaimedGift | null>(initialGift);
+  /** The staked gifts, most expensive first. */
+  const [sources, setSources] = useState<ClaimedGift[]>(initialGift ? [initialGift] : []);
   const [target, setTarget] = useState<UpgradeTarget | null>(null);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [sheet, setSheet] = useState<"source" | "target" | null>(null);
@@ -143,14 +147,15 @@ export function UpgradeEpic({
   const spinTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    setSource(initialGift);
+    setSources(initialGift ? [initialGift] : []);
     setResult("");
     setResultKind("");
   }, [initialGift?.id]);
 
   useEffect(() => {
-    void loadSpinMusic();
+    const stopMusic = loopMusic(); // for as long as the upgrader is open
     return () => {
+      stopMusic();
       if (spinTimer.current) window.clearTimeout(spinTimer.current);
       stopSpinSound.current?.(); // leaving mid-spin silences the wheel
     };
@@ -192,7 +197,8 @@ export function UpgradeEpic({
     };
   }, []);
 
-  const sourceTon = source ? giftTonPrice(source.slug, source.multiplier, floors) : 0;
+  const source = sources[0] ?? null;
+  const sourceTon = sources.reduce((sum, g) => sum + giftTonPrice(g.slug, g.multiplier, floors), 0);
   const targetTon = target ? giftTonPrice(target.slug, target.multiplier, floors) : 0;
 
   const odds = useMemo(
@@ -218,10 +224,10 @@ export function UpgradeEpic({
   }
 
   /** A win goes to the inventory, a loss burns the stake; either way the slots empty. */
-  function settle(src: ClaimedGift, prize: ClaimedGift | null) {
-    removeClaimedGift(src.id);
+  function settle(staked: ClaimedGift[], prize: ClaimedGift | null) {
+    for (const gift of staked) removeClaimedGift(gift.id);
     if (prize) saveClaimedGift(prize);
-    setSource(null);
+    setSources([]);
     setTarget(null);
     setPreset(null);
   }
@@ -254,7 +260,7 @@ export function UpgradeEpic({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          sourceId: source.id,
+          sourceIds: sources.map((g) => g.id),
           targetSlug: target.slug,
           targetModel: target.model,
           targetNftId: target.nftId,
@@ -313,7 +319,7 @@ export function UpgradeEpic({
           multiplier: prizeGift.multiplier,
           claimedAt: prizeGift.claimedAt,
         };
-        settle(source, prize);
+        settle(sources, prize);
         setOutcome({ kind: "win", gift: prize, ton: wonTon, chance: realChance });
       } else {
         // measured before settle() takes the gift off the wheel
@@ -321,8 +327,9 @@ export function UpgradeEpic({
         const from = box
           ? { x: box.left + box.width / 2, y: box.top + box.height / 2, size: box.width }
           : undefined;
-        settle(source, null);
-        setOutcome({ kind: "lose", gift: source, ton: lostTon, chance: realChance, from });
+        settle(sources, null);
+        const lost = sources.length > 1 ? { ...source, name: giftCount(sources.length) } : source;
+        setOutcome({ kind: "lose", gift: lost, ton: lostTon, chance: realChance, from });
       }
       setBusy(false);
       spinTimer.current = null;
@@ -350,23 +357,21 @@ export function UpgradeEpic({
 
   return (
     <section ref={wheelBox} className="upgrade-epic fade-up">
-      <UpgradeWheel
-        chance={chance}
-        needleDeg={needleDeg}
-        spinning={spinning}
-        spinMs={SPIN_MS}
-        onSpinStart={() => {
-          if (isCaseSoundMuted()) return;
-          const stopClicks = playWheelSpin(spinDegrees.current, SPIN_MS / 1000, SPIN_EASE);
-          const stopMusic = playSpinMusic(SPIN_MS / 1000);
-          stopSpinSound.current = () => {
-            stopClicks();
-            stopMusic();
-          };
-        }}
-        source={source}
-        target={target}
-      />
+      {/* takes whatever height the controls below leave, and the wheel fits it */}
+      <div className="upgrade-stage">
+        <UpgradeWheel
+          chance={chance}
+          needleDeg={needleDeg}
+          spinning={spinning}
+          spinMs={SPIN_MS}
+          onSpinStart={() => {
+            stopSpinSound.current = playWheelSpin(spinDegrees.current, SPIN_MS / 1000, SPIN_EASE);
+          }}
+          source={source}
+          more={Math.max(0, sources.length - 1)}
+          target={target}
+        />
+      </div>
 
       <div className="upgrade-slots">
         <button
@@ -375,7 +380,20 @@ export function UpgradeEpic({
           onClick={() => !busy && setSheet("source")}
           disabled={busy}
         >
-          {source ? (
+          {sources.length > 1 ? (
+            <>
+              <span className="upgrade-stack">
+                {sources.slice(0, 3).map((g) => (
+                  <GiftStill key={g.id} slug={g.slug} nftId={g.nftId} imageUrl={g.imageUrl} className="upgrade-slot-img" />
+                ))}
+              </span>
+              <span className="upgrade-slot-title">{giftCount(sources.length)}</span>
+              <span className="upgrade-slot-price">
+                <TonIcon size={13} />
+                {formatTon(sourceTon)}
+              </span>
+            </>
+          ) : source ? (
             slot(source, sourceTon)
           ) : (
             <>
@@ -446,9 +464,9 @@ export function UpgradeEpic({
         <SourcePicker
           gifts={inventory}
           floors={floors}
-          selectedId={source?.id ?? null}
-          onPick={(g) => {
-            setSource(g);
+          selectedIds={sources.map((g) => g.id)}
+          onPick={(picked) => {
+            setSources(picked);
             setTarget(null);
             setPreset(null);
             setResult("");

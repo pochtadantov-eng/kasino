@@ -20,9 +20,12 @@ export function UpgradeWheel({
   spinning,
   spinMs,
   source,
+  more,
   target,
   onSpinStart,
 }: {
+  /** Staked gifts besides the pictured one. */
+  more: number;
   /** The pointer has actually started to move. */
   onSpinStart: () => void;
   chance: number;
@@ -133,7 +136,10 @@ export function UpgradeWheel({
         ) : target ? (
           <>
             <div className="uw-pair">
-              <GiftStill key={source.imageUrl} slug={source.slug} nftId={source.nftId} imageUrl={source.imageUrl} className="uw-mini" />
+              <span className="uw-stake">
+                <GiftStill key={source.imageUrl} slug={source.slug} nftId={source.nftId} imageUrl={source.imageUrl} className="uw-mini" />
+                {more ? <i>+{more}</i> : null}
+              </span>
               <span>➜</span>
               <GiftStill key={target.imageUrl} slug={target.slug} nftId={target.nftId} imageUrl={target.imageUrl} className="uw-mini is-target" />
             </div>
@@ -143,7 +149,9 @@ export function UpgradeWheel({
         ) : (
           <>
             <GiftStill key={source.imageUrl} slug={source.slug} nftId={source.nftId} imageUrl={source.imageUrl} className="uw-solo" />
-            <span className="uw-label">{chance > 0 ? `шанс ${chance}%` : source.name}</span>
+            <span className="uw-label">
+              {chance > 0 ? `шанс ${chance}%` : more ? `${source.name} +${more}` : source.name}
+            </span>
           </>
         )}
       </div>

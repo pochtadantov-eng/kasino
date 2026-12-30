@@ -1,29 +1,13 @@
 /** Game sounds on Web Audio: effects are synthesised, the spin music is a file. */
 
-const MUTE_KEY = "caseMuted";
 let ctx: AudioContext | null = null;
-
-export function isCaseSoundMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function setCaseSoundMuted(muted: boolean) {
-  try {
-    localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
-  } catch {
-    // private mode: the choice lasts for this screen only
-  }
-}
 
 /** Must run inside a tap: mobile browsers keep audio suspended otherwise. */
 export function unlockCaseSound() {
   if (typeof window === "undefined" || !window.AudioContext) return;
   ctx ??= new AudioContext();
-  if (ctx.state === "suspended") void ctx.resume();
+  // iOS also has "interrupted", after a call or another app's sound
+  if (ctx.state !== "running") void ctx.resume();
 }
 
 function note(freq: number, at: number, length: number, volume: number, type: OscillatorType) {
@@ -87,49 +71,77 @@ export function playWheelSpin(degrees: number, seconds: number, ease: Bezier) {
 
 const MUSIC_URL = "/audio/fanfare-circus.mp3";
 const MUSIC_VOLUME = 0.25;
-/** The file opens with half a second of silence. */
+/** Defeat sounds play at a quarter of their former loudness. */
+const LOSS_VOLUME = 0.25;
+/** The file has half a second of silence before the tune and three seconds after it. */
 const MUSIC_START = 0.52;
-const MUSIC_FADE = 0.35;
-let music: AudioBuffer | null = null;
-let musicLoading = false;
+const MUSIC_END = 66.2;
+let music: Promise<AudioBuffer | null> | null = null;
 
-/** Fetches and decodes the track ahead of the first spin; needs no tap. */
-export async function loadSpinMusic() {
-  if (music || musicLoading || typeof window === "undefined" || !window.OfflineAudioContext) return;
-  musicLoading = true;
-  try {
-    const res = await fetch(MUSIC_URL);
-    if (res.ok) music = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await res.arrayBuffer());
-  } catch {
-    // no music this time; the next visit tries again
-  } finally {
-    musicLoading = false;
-  }
+/** Fetches and decodes the track once; a failed try is repeated next time. */
+function loadMusic() {
+  music ??= (async () => {
+    try {
+      const res = await fetch(MUSIC_URL);
+      if (res.ok) return await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await res.arrayBuffer());
+    } catch {
+      // no music this time
+    }
+    music = null;
+    return null;
+  })();
+  return music;
 }
 
 /**
- * The music under a spin of `seconds`, faded out as the wheel stops. Played
+ * Plays the track round and round until the returned function is called. Goes
  * through a gain node because iPhones ignore the volume of an <audio> element.
- * Returns a way to cut it off.
  */
-export function playSpinMusic(seconds: number) {
-  if (!ctx || ctx.state !== "running" || !music) return () => {};
-  const source = ctx.createBufferSource();
-  const gain = ctx.createGain();
-  const now = ctx.currentTime;
-  source.buffer = music;
-  gain.gain.setValueAtTime(MUSIC_VOLUME, now);
-  gain.gain.setValueAtTime(MUSIC_VOLUME, now + seconds - MUSIC_FADE);
-  gain.gain.linearRampToValueAtTime(0, now + seconds);
-  source.connect(gain).connect(ctx.destination);
-  source.start(now, MUSIC_START);
-  source.stop(now + seconds);
-  return () => source.stop();
+export function loopMusic() {
+  if (!window.OfflineAudioContext) return () => {};
+  let buffer: AudioBuffer | null = null;
+  let source: AudioBufferSourceNode | null = null;
+  let stopped = false;
+  const start = () => {
+    if (stopped || source || !ctx || !buffer) return;
+    const gain = ctx.createGain();
+    gain.gain.value = MUSIC_VOLUME;
+    source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = MUSIC_START;
+    source.loopEnd = MUSIC_END;
+    source.connect(gain).connect(ctx.destination);
+    source.start(0, MUSIC_START);
+  };
+  // until the first tap the browser keeps everything silent
+  const wake = () => {
+    unlockCaseSound();
+    start();
+  };
+  const hide = () => {
+    if (document.hidden) void ctx?.suspend();
+    else wake();
+  };
+  window.addEventListener("pointerdown", wake, true);
+  document.addEventListener("visibilitychange", hide);
+  unlockCaseSound();
+  void loadMusic().then((loaded) => {
+    buffer = loaded;
+    start();
+  });
+  return () => {
+    stopped = true;
+    window.removeEventListener("pointerdown", wake, true);
+    document.removeEventListener("visibilitychange", hide);
+    source?.stop();
+  };
 }
 
 export function playCaseResult(profit: boolean) {
   const notes = profit ? [523, 659, 784, 1047, 1319] : [392, 311, 262];
-  notes.forEach((freq, i) => note(freq, i * (profit ? 0.085 : 0.14), profit ? 0.4 : 0.3, 0.16, "triangle"));
+  const volume = profit ? 0.16 : 0.16 * LOSS_VOLUME;
+  notes.forEach((freq, i) => note(freq, i * (profit ? 0.085 : 0.14), profit ? 0.4 : 0.3, volume, "triangle"));
 }
 
 /** A short burst of hiss, the drawer of a cash register. */
@@ -231,7 +243,7 @@ function wah(freq: number, at: number, length: number, volume: number, wobble = 
 
 /** Defeat "уа уа уааааа". */
 export function playLoseTrombone() {
-  wah(293.7, 0, 0.34, 0.16);
-  wah(277.2, 0.38, 0.34, 0.16);
-  wah(261.6, 0.76, 1.25, 0.17, true);
+  wah(293.7, 0, 0.34, 0.16 * LOSS_VOLUME);
+  wah(277.2, 0.38, 0.34, 0.16 * LOSS_VOLUME);
+  wah(261.6, 0.76, 1.25, 0.17 * LOSS_VOLUME, true);
 }

@@ -2,6 +2,9 @@
 
 export const UPGRADE_HOUSE = 0.92; // player EV ≈ 92% of fair
 
+/** How many gifts can be staked on one spin. */
+export const UPGRADE_MAX_SOURCES = 10;
+
 export type UpgradePresetKind = "x" | "pct";
 
 export type UpgradePresetId = "X2" | "X4" | "X8" | "35%" | "55%" | "75%";

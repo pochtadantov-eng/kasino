@@ -6,7 +6,13 @@ import { GiftStill } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
 import type { UpgradeTarget } from "@/components/UpgradeEpic";
 import type { ClaimedGift } from "@/lib/claimedGifts";
-import { formatTon, giftTonPrice, resolveUpgradeChance, upgradeTargetAllowed } from "@/lib/upgradeOdds";
+import {
+  formatTon,
+  giftTonPrice,
+  resolveUpgradeChance,
+  UPGRADE_MAX_SOURCES,
+  upgradeTargetAllowed,
+} from "@/lib/upgradeOdds";
 
 /** Colour of a card by how expensive the gift is. */
 function priceTone(ton: number) {
@@ -19,10 +25,12 @@ function Sheet({
   tools,
   onClose,
   children,
+  footer,
 }: {
   title: string;
   note: string;
   tools?: ReactNode;
+  footer?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -42,6 +50,7 @@ function Sheet({
         </div>
         {tools}
         <div className="up-body">{children}</div>
+        {footer}
       </div>
     </div>,
     document.body,
@@ -90,20 +99,58 @@ function Card({
 export function SourcePicker({
   gifts,
   floors,
-  selectedId,
+  selectedIds,
   onPick,
   onClose,
   onOpenInventory,
 }: {
   gifts: ClaimedGift[];
   floors: Record<string, number>;
-  selectedId: string | null;
-  onPick: (gift: ClaimedGift) => void;
+  selectedIds: string[];
+  /** The chosen gifts, most expensive first. */
+  onPick: (gifts: ClaimedGift[]) => void;
   onClose: () => void;
   onOpenInventory: () => void;
 }) {
+  const [chosen, setChosen] = useState(selectedIds);
+  const priced = gifts
+    .map((g) => ({ g, ton: giftTonPrice(g.slug, g.multiplier, floors) }))
+    .sort((a, b) => b.ton - a.ton);
+  const picked = priced.filter(({ g }) => chosen.includes(g.id));
+  const total = picked.reduce((sum, item) => sum + item.ton, 0);
+
+  function toggle(id: string) {
+    setChosen((now) =>
+      now.includes(id) ? now.filter((x) => x !== id) : now.length < UPGRADE_MAX_SOURCES ? [...now, id] : now,
+    );
+  }
+
   return (
-    <Sheet title="Твой подарок" note="Чем он дороже, тем выше шанс" onClose={onClose}>
+    <Sheet
+      title="Твои подарки"
+      note={`Можно выбрать до ${UPGRADE_MAX_SOURCES}. Чем дороже, тем выше шанс`}
+      onClose={onClose}
+      footer={
+        gifts.length ? (
+          <div className="up-foot">
+            <button
+              type="button"
+              className="up-done"
+              disabled={!picked.length}
+              onClick={() => onPick(picked.map((item) => item.g))}
+            >
+              {picked.length ? (
+                <>
+                  Поставить {picked.length} · <TonIcon size={16} /> {formatTon(total)}
+                </>
+              ) : (
+                "Отметьте подарки"
+              )}
+            </button>
+          </div>
+        ) : null
+      }
+    >
       {gifts.length === 0 ? (
         <div className="up-empty">
           <p>Инвентарь пуст</p>
@@ -113,13 +160,13 @@ export function SourcePicker({
         </div>
       ) : (
         <div className="up-grid">
-          {gifts.map((g) => (
+          {priced.map(({ g, ton }) => (
             <Card
               key={g.id}
               gift={g}
-              ton={giftTonPrice(g.slug, g.multiplier, floors)}
-              selected={g.id === selectedId}
-              onPick={() => onPick(g)}
+              ton={ton}
+              selected={chosen.includes(g.id)}
+              onPick={() => toggle(g.id)}
               footer={<span className="up-sub">#{g.nftId} · {g.model}</span>}
             />
           ))}

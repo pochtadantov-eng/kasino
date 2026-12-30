@@ -7,10 +7,8 @@ import { GiftCut, NftCut } from "@/components/NftCut";
 import { TonCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
 import {
-  isCaseSoundMuted,
   playCaseResult,
   playCaseTick,
-  setCaseSoundMuted,
   unlockCaseSound,
 } from "@/lib/caseSound";
 import { saveClaimedGift, type ClaimedGift } from "@/lib/claimedGifts";
@@ -173,12 +171,9 @@ export function CasesScreen({
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [landed, setLanded] = useState(false);
-  const [muted, setMuted] = useState(false);
   /** When the free case may be opened again (ms since the epoch). */
   const [freeAt, setFreeAt] = useState(0);
   const freeLeft = useSecondsLeft(freeAt);
-
-  useEffect(() => setMuted(isCaseSoundMuted()), []);
 
   const trackRefs = useRef<(HTMLDivElement | null)[]>([]);
   const tickFrame = useRef<number | null>(null);
@@ -297,7 +292,7 @@ export function CasesScreen({
         const passed =
           amount === 1 ? -matrix.m41 + viewport.clientWidth / 2 : -matrix.m42 + viewport.clientHeight / 2;
         const index = Math.floor(passed / ((amount === 1 ? TILE_W : TILE_H) + TILE_GAP));
-        if (last >= 0 && index !== last && !isCaseSoundMuted()) {
+        if (last >= 0 && index !== last) {
           playCaseTick();
           window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
         }
@@ -332,9 +327,7 @@ export function CasesScreen({
     setLanded(true);
     onRollingRef.current(false);
     const total = result.won.reduce((sum, w) => sum + w.prize.value, 0);
-    if (!isCaseSoundMuted()) {
-      playCaseResult(result.price ? total > result.price * result.won.length : total >= 1);
-    }
+    playCaseResult(result.price ? total > result.price * result.won.length : total >= 1);
     window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("medium");
     if (pendingPlayer.current) {
       onPlayerUpdateRef.current(pendingPlayer.current);
@@ -577,21 +570,6 @@ export function CasesScreen({
     >
       <div className={`case-banner${amount > 1 ? " is-compact" : ""}`}>
         <CaseHero c={selected} />
-        <button type="button" className="case-round is-back" disabled={busy} aria-label="Все кейсы" onClick={() => onSelect(null)}>
-          ‹
-        </button>
-        <button
-          type="button"
-          className="case-round is-sound"
-          aria-label={muted ? "Включить звук" : "Выключить звук"}
-          aria-pressed={!muted}
-          onClick={() => {
-            setCaseSoundMuted(!muted);
-            setMuted(!muted);
-          }}
-        >
-          {muted ? "🔇" : "🔊"}
-        </button>
         <h2 className="case-banner-name">{selected.name}</h2>
         <p className="case-banner-tag">{selected.tagline}</p>
       </div>

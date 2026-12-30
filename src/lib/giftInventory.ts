@@ -138,6 +138,19 @@ export async function takeGift(playerId: string, giftId: string): Promise<GiftRo
   return rows[0] ?? null;
 }
 
+/** Remove all of these owned gifts, or none of them: null when any is already gone. */
+export async function takeGifts(playerId: string, giftIds: string[]): Promise<GiftRow[] | null> {
+  const rows = await sql<GiftRow>(
+    `update player_gifts set removed_at = now()
+     where id = any($1::text[]) and player_id = $2 and removed_at is null
+     returning *`,
+    [giftIds, playerId],
+  );
+  if (rows.length === giftIds.length) return rows;
+  for (const row of rows) await restoreGift(row.id);
+  return null;
+}
+
 export async function restoreGift(giftId: string): Promise<void> {
   await sql(`update player_gifts set removed_at = null where id = $1`, [giftId]);
 }

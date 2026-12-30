@@ -522,7 +522,7 @@ export function CasinoApp() {
   }
 
   return (
-    <main className="shell">
+    <main className={`shell${tab === "upgrade" ? " is-fit" : ""}`}>
       <header className="topbar fade-up">
         <button
           type="button"
@@ -1133,7 +1133,7 @@ function InventoryScreen({
         <p className="mt-10 text-center text-sm text-[var(--muted)]">Пока пусто</p>
       ) : (
         <div className="gift-card-list mt-3">
-          {items.map((g) => {
+          {[...items].sort((a, b) => priceOf(b) - priceOf(a)).map((g) => {
             const price = priceOf(g);
             return (
               <article key={g.id} className="gift-card">
