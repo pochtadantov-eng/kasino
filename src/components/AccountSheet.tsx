@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { GiftStill } from "@/components/GiftLottie";
 import { SupportNote } from "@/components/Withdrawals";
+import { syncClaimedGiftsFromServer } from "@/lib/claimedGifts";
 import type { HistoryFilter, Operation } from "@/lib/historyShared";
-import { formatWait, type Withdrawal } from "@/lib/withdrawTime";
+import { formatWait, WITHDRAW_LOCKED_STAGE, WITHDRAW_STEPS, type Withdrawal } from "@/lib/withdrawTime";
 
 type Tab = "requests" | HistoryFilter;
 
@@ -41,9 +42,11 @@ async function fetchTab(tab: Tab): Promise<Data> {
   return { tab, requests: body.withdrawals ?? [], operations: body.operations ?? [], limit: body.limit ?? 0 };
 }
 
-function Request({ w }: { w: Withdrawal }) {
+function Request({ w, onCancel }: { w: Withdrawal; onCancel: () => void }) {
+  const closed = w.status === "returned" || w.status === "cancelled";
+  const step = w.status === "sent" ? WITHDRAW_STEPS.length : w.stage;
   return (
-    <div className="wd-row">
+    <div className="wd-row is-request">
       <GiftStill slug={w.slug} nftId={w.nftId} imageUrl={w.imageUrl} className="wd-img" />
       <span className="wd-meta">
         <b>
@@ -53,12 +56,29 @@ function Request({ w }: { w: Withdrawal }) {
           <span className="wd-left">Отправлен</span>
         ) : w.status === "returned" ? (
           <span className="wd-state">Возвращён в инвентарь</span>
+        ) : w.status === "cancelled" ? (
+          <span className="wd-state">Вывод отменён</span>
         ) : w.minutesLeft > 0 ? (
           <span className="wd-left">Осталось {formatWait(w.minutesLeft)}</span>
         ) : (
           <span className="wd-left is-late">Время ожидания вышло</span>
         )}
       </span>
+      {w.status === "pending" && w.stage < WITHDRAW_LOCKED_STAGE ? (
+        <button type="button" className="wd-cancel" onClick={onCancel}>
+          Отменить вывод
+        </button>
+      ) : null}
+      {closed ? null : (
+        <div className="wd-progress">
+          <div className="wd-steps" aria-hidden>
+            {WITHDRAW_STEPS.map((name, i) => (
+              <i key={name} className={i < step ? "is-on" : ""} />
+            ))}
+          </div>
+          <span>{WITHDRAW_STEPS[step - 1]}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -67,6 +87,31 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("requests");
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The request waiting for "are you sure". */
+  const [asking, setAsking] = useState<Withdrawal | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState("");
+  const [changes, setChanges] = useState(0);
+
+  async function cancel(w: Withdrawal) {
+    setCancelling(true);
+    setError("");
+    try {
+      const res = await fetch("/api/gifts/withdraw/cancel", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: w.id }),
+      });
+      if (res.ok) await syncClaimedGiftsFromServer(); // the gift is back in the inventory
+      else setError(res.status === 409 ? "Эту заявку уже нельзя отменить" : "Не получилось отменить");
+    } catch {
+      setError("Сеть недоступна");
+    } finally {
+      setCancelling(false);
+      setAsking(null);
+      setChanges((n) => n + 1);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -86,7 +131,7 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [tab]);
+  }, [tab, changes]);
 
   // never show one tab's rows under another's name
   const shown = data?.tab === tab ? data : null;
@@ -116,8 +161,9 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
             <div className="up-empty">Пока пусто</div>
           ) : tab === "requests" ? (
             <div className="acc-list">
+              {error ? <p className="wd-error">{error}</p> : null}
               {shown.requests.map((w) => (
-                <Request key={w.id} w={w} />
+                <Request key={w.id} w={w} onCancel={() => setAsking(w)} />
               ))}
               <SupportNote />
             </div>
@@ -137,6 +183,24 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
+      {asking ? (
+        <div className="inv-modal-backdrop wd-ask" onClick={(e) => e.stopPropagation()}>
+          <div className="inv-modal" role="alertdialog" aria-modal="true" aria-label="Отмена вывода">
+            <p className="inv-modal-title wd-ask-title">Вы уверены, что хотите отменить вывод?</p>
+            <p className="inv-modal-text">
+              {asking.name} #{asking.nftId}
+            </p>
+            <div className="inv-modal-actions">
+              <button type="button" className="btn wd-yes" disabled={cancelling} onClick={() => void cancel(asking)}>
+                Да, отменить
+              </button>
+              <button type="button" className="btn btn-soft" disabled={cancelling} onClick={() => setAsking(null)}>
+                Нет
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>,
     document.body,
   );

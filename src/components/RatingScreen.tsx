@@ -2,8 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useState } from "react";
-import { GiftCut } from "@/components/NftCut";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Leaderboard } from "@/components/Leaderboard";
+import { NftCut } from "@/components/NftCut";
 import { TonCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
 import { PRIZE_TIERS, prizeFor, type PrizeTier, type Rating, type RatingRow } from "@/lib/ratingShared";
@@ -21,8 +22,21 @@ function Avatar({ row }: { row: RatingRow | undefined }) {
   return <span className={`rt-ava${row ? "" : " is-free"}`}>{row ? Array.from(row.name)[0]?.toUpperCase() : "?"}</span>;
 }
 
+/** The collectible the still pictures in /art/gifts were cut from. */
+const PRIZE_NFT = 7;
+
 function Prize({ tier }: { tier: PrizeTier }) {
-  return tier.slug ? <GiftCut slug={tier.slug} className="rt-prize" /> : <TonCoin className="rt-prize" />;
+  if (!tier.slug) return <TonCoin className="rt-prize" />;
+  return (
+    <NftCut
+      slug={tier.slug}
+      nftId={PRIZE_NFT}
+      animated
+      className="rt-prize"
+      // shown until the animation arrives
+      style={{ "--still": `url(/art/gifts/${tier.slug}.webp)` } as CSSProperties}
+    />
+  );
 }
 
 function Spent({ value }: { value: number }) {
@@ -62,6 +76,7 @@ function Step({ place, row, prices }: { place: number; row: RatingRow | undefine
 export function RatingScreen() {
   const [data, setData] = useState<Rating | null>(() => lastAnswer<Rating>("/api/rating")?.data ?? null);
   const [failed, setFailed] = useState(false);
+  const [list, setList] = useState<"spent" | "won">("spent");
 
   useEffect(() => {
     let alive = true;
@@ -91,8 +106,23 @@ export function RatingScreen() {
     <section className="fade-up px-4 pb-4 pt-1">
       <h2 className="section-title">Битва за 1 место</h2>
 
+      <div className="acc-tabs rt-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={list === "spent"} onClick={() => setList("spent")}>
+          По тратам
+        </button>
+        <button type="button" role="tab" aria-selected={list === "won"} onClick={() => setList("won")}>
+          По выигрышам
+        </button>
+      </div>
+
       {!data ? (
         <p className="up-empty">{failed ? "Не удалось загрузить" : "Загрузка…"}</p>
+      ) : list === "won" ? (
+        data.winners.length ? (
+          <Leaderboard entries={data.winners} />
+        ) : (
+          <p className="up-empty">Пока пусто</p>
+        )
       ) : (
         <>
           <div className="rt-podium">

@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { formatWait, SUPPORT_USERNAME, type AdminWithdrawal } from "@/lib/withdrawTime";
+import { formatWait, SUPPORT_USERNAME, WITHDRAW_STEPS, type AdminWithdrawal } from "@/lib/withdrawTime";
+
+/** What the operator does next with a request at stage 1, 2 and 3. */
+const NEXT = [
+  { outcome: "review", label: "В работу" },
+  { outcome: "approve", label: "Подтвердить" },
+  { outcome: "sent", label: "Отправил" },
+] as const;
 
 export function SupportNote() {
   return (
@@ -36,12 +43,9 @@ export function AdminWithdrawals() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function close(w: AdminWithdrawal, outcome: "sent" | "returned") {
-    const question =
-      outcome === "sent"
-        ? `Подарок ${w.name} уже отправлен игроку?`
-        : `Вернуть ${w.name} в инвентарь игрока?`;
-    if (!window.confirm(question)) return;
+  async function act(w: AdminWithdrawal, outcome: (typeof NEXT)[number]["outcome"] | "returned") {
+    if (outcome === "sent" && !window.confirm(`Подарок ${w.name} уже отправлен игроку?`)) return;
+    if (outcome === "returned" && !window.confirm(`Вернуть ${w.name} в инвентарь игрока?`)) return;
     setBusy(w.id);
     setStatus("");
     try {
@@ -78,14 +82,20 @@ export function AdminWithdrawals() {
               )}{" "}
               · id {w.telegramId}
             </span>
+            <span className="wd-state">{WITHDRAW_STEPS[w.stage - 1]}</span>
             <span className={w.minutesLeft > 0 ? "wd-left" : "wd-left is-late"}>
               {w.minutesLeft > 0 ? `Осталось ${formatWait(w.minutesLeft)}` : "Просрочено"}
             </span>
           </span>
-          <button type="button" className="btn btn-soft" disabled={busy === w.id} onClick={() => void close(w, "sent")}>
-            Отправил
+          <button
+            type="button"
+            className="btn btn-soft"
+            disabled={busy === w.id}
+            onClick={() => void act(w, NEXT[w.stage - 1]!.outcome)}
+          >
+            {NEXT[w.stage - 1]!.label}
           </button>
-          <button type="button" className="btn btn-soft" disabled={busy === w.id} onClick={() => void close(w, "returned")}>
+          <button type="button" className="btn btn-soft" disabled={busy === w.id} onClick={() => void act(w, "returned")}>
             Вернуть
           </button>
         </div>
