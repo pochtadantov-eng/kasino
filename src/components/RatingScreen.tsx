@@ -5,6 +5,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Leaderboard } from "@/components/Leaderboard";
 import { NftCut } from "@/components/NftCut";
+import { RatingDemo } from "@/components/RatingDemo";
 import { TonCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
 import { PRIZE_TIERS, prizeFor, type PrizeTier, type Rating, type RatingRow } from "@/lib/ratingShared";
@@ -73,10 +74,10 @@ function Step({ place, row, prices }: { place: number; row: RatingRow | undefine
   );
 }
 
-export function RatingScreen() {
+export function RatingScreen({ isAdmin }: { isAdmin: boolean }) {
   const [data, setData] = useState<Rating | null>(() => lastAnswer<Rating>("/api/rating")?.data ?? null);
   const [failed, setFailed] = useState(false);
-  const [list, setList] = useState<"spent" | "won">("spent");
+  const [list, setList] = useState<"spent" | "won" | "demo">("spent");
 
   useEffect(() => {
     let alive = true;
@@ -104,18 +105,25 @@ export function RatingScreen() {
 
   return (
     <section className="fade-up px-4 pb-4 pt-1">
-      <h2 className="section-title">Битва за 1 место</h2>
+      <h2 className="section-title">{list === "demo" ? "Рейтинг" : "Битва за 1 место"}</h2>
 
-      <div className="acc-tabs rt-tabs" role="tablist">
+      <div className={`acc-tabs rt-tabs${isAdmin ? " has-demo" : ""}`} role="tablist">
         <button type="button" role="tab" aria-selected={list === "spent"} onClick={() => setList("spent")}>
           По тратам
         </button>
         <button type="button" role="tab" aria-selected={list === "won"} onClick={() => setList("won")}>
           По выигрышам
         </button>
+        {isAdmin ? (
+          <button type="button" role="tab" aria-selected={list === "demo"} onClick={() => setList("demo")}>
+            Демо
+          </button>
+        ) : null}
       </div>
 
-      {!data ? (
+      {list === "demo" && isAdmin ? (
+        <RatingDemo />
+      ) : !data ? (
         <p className="up-empty">{failed ? "Не удалось загрузить" : "Загрузка…"}</p>
       ) : list === "won" ? (
         data.winners.length ? (

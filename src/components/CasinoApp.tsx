@@ -753,7 +753,7 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "rating" ? <RatingScreen /> : null}
+      {tab === "rating" ? <RatingScreen isAdmin={isAdmin} /> : null}
 
       {tab === "inventory" ? (
         <InventoryScreen
