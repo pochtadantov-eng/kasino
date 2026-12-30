@@ -88,13 +88,19 @@ function LiveWinTile({ win }: { win: LiveWin }) {
               else setSrc("");
             }}
           />
+        ) : isGift ? (
+          // the picture did not load: a neutral gem, never a Stars tile for a gift
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/art/gem.png" alt="" className="live-win-img" width={72} height={72} />
         ) : win.kind === "ton" ? (
           <span className="live-win-icon-wrap live-win-icon-ton">
-            <TonIcon size={34} />
+            <TonIcon size={30} />
+            <small className="live-win-amt">{win.title}</small>
           </span>
         ) : (
           <span className="live-win-icon-wrap live-win-icon-star">
-            <StarIcon size={28} variant="gold" />
+            <StarIcon size={26} variant="gold" />
+            <small className="live-win-amt">{win.title}</small>
           </span>
         )}
       </div>

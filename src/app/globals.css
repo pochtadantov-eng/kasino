@@ -264,6 +264,8 @@ body {
   height: 100%;
 }
 
+.live-win-icon-wrap { align-content: center; gap: 2px; }
+.live-win-amt { font-size: 10px; font-weight: 800; color: #fff; line-height: 1; }
 .live-win-icon-star {
   background: radial-gradient(circle at 40% 30%, rgba(251, 191, 36, 0.25), transparent 60%),
     #1a1420;
