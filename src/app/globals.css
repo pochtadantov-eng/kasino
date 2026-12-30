@@ -3727,3 +3727,10 @@ button.drop:active { transform: scale(0.98); }
 .rw-task-side em { margin-top: 4px; font-size: 11px; font-style: normal; color: #4ade80; }
 .rw-task-side button { margin-top: 4px; padding: 7px 12px; }
 .rw-toast { position: fixed; left: 50%; bottom: calc(92px + var(--safe-bottom)); transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: #1f1b2e; border: 1px solid rgba(167, 139, 250, 0.5); font-size: 13px; font-weight: 700; z-index: 80; }
+
+.pf { padding-bottom: 120px; }
+.pf-gem-wrap { position: relative; display: grid; place-items: center; flex: none; width: 60px; height: 60px; }
+.pf-gem-wrap::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--lv) 35%, transparent), transparent 70%); }
+.pf-gem-wrap svg { position: relative; }
+.pf-bar-label { font-size: 10.5px; font-weight: 700; color: var(--lv); }
+.pf-level.is-locked .pf-level-head b { color: #c4cad8; }

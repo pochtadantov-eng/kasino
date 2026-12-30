@@ -18,7 +18,7 @@ export function LevelGem({ level, size = 44, locked = false }: { level: number; 
       height={size * 0.875}
       viewBox="0 0 64 56"
       aria-hidden
-      style={{ flex: "none", filter: locked ? "saturate(0.7) brightness(0.62)" : `drop-shadow(0 4px 10px ${c.mid}66)` }}
+      style={{ flex: "none", filter: locked ? "saturate(0.85) brightness(0.8)" : `drop-shadow(0 4px 10px ${c.mid}66)` }}
     >
       <polygon points="16,6 48,6 44,22 20,22" fill={c.light} />
       <polygon points="16,6 20,22 4,22" fill={c.mid} />

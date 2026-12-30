@@ -108,7 +108,9 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
           const state = l.index === level.index ? "now" : l.index < level.index ? "done" : "locked";
           return (
             <div key={l.index} className={`pf-level is-${state}`} style={{ "--lv": l.color } as React.CSSProperties}>
-              <LevelGem level={l.index} size={52} locked={state === "locked"} />
+              <span className="pf-gem-wrap">
+                <LevelGem level={l.index} size={52} locked={state === "locked"} />
+              </span>
               <span className="pf-level-main">
                 <span className="pf-level-head">
                   <b>{l.name}</b>
@@ -121,9 +123,14 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
                   {l.index >= VIP_MIN_LEVEL ? <i className="is-vip">VIP-розыгрыши</i> : null}
                 </span>
                 {state === "now" && l.to !== null ? (
-                  <span className="pf-bar" aria-hidden>
-                    <i style={{ width: `${Math.round(progress * 100)}%` }} />
-                  </span>
+                  <>
+                    <span className="pf-bar" aria-hidden>
+                      <i style={{ width: `${Math.round(progress * 100)}%` }} />
+                    </span>
+                    <span className="pf-bar-label">
+                      {num(data.wagered)} / {num(l.to, 0)} TON
+                    </span>
+                  </>
                 ) : null}
               </span>
             </div>
