@@ -1,4 +1,5 @@
-import { mayUseApp } from "@/lib/admin";
+import { accessFor } from "@/lib/access";
+import { sql } from "@/lib/db";
 import { upsertTelegramPlayer, toSessionPlayer } from "@/lib/players";
 import { bindNewPlayer } from "@/lib/referrals";
 import { writeSession } from "@/lib/session";
@@ -40,8 +41,10 @@ export async function POST(request: Request) {
     return Response.json({ error: validated.reason }, { status: 401 });
   }
 
-  if (!mayUseApp(validated.user.id)) {
-    return Response.json({ error: "closed" }, { status: 403 });
+  const known = await sql<{ blocked: boolean }>(`select blocked from players where telegram_id = $1`, [validated.user.id]);
+  const verdict = await accessFor(validated.user.id, known[0]?.blocked === true);
+  if (verdict !== "ok") {
+    return Response.json({ error: verdict }, { status: 403 });
   }
 
   const displayName =

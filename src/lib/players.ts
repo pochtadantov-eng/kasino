@@ -57,6 +57,7 @@ export async function listPlayersForAdmin(limit = 200): Promise<AdminPlayerRow[]
     stars: toNumber(row.stars_balance),
     ton: toNumber(row.ton_balance),
     online: isOnline(row.last_seen_at),
+    blocked: row.blocked === true,
     lastSeenAt: row.last_seen_at ?? null,
   }));
 }

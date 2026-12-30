@@ -30,14 +30,3 @@ export function isOperator(opts: {
   return isAdminTelegramId(opts.telegramId);
 }
 
-/**
- * The mini app is closed to everyone but the operators unless APP_OPEN=1 is set.
- * Reopening is an environment change plus a redeploy, no code change.
- */
-export function appOpenToAll(): boolean {
-  return process.env.APP_OPEN?.trim() === "1";
-}
-
-export function mayUseApp(telegramId: number | null | undefined): boolean {
-  return appOpenToAll() || isAdminTelegramId(telegramId);
-}

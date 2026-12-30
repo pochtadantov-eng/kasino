@@ -96,7 +96,7 @@ export function CasinoApp() {
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [closed, setClosed] = useState(false);
+  const [closed, setClosed] = useState<"closed" | "blocked" | null>(null);
   const [splashDone, setSplashDone] = useState(false);
   const [tab, setTab] = useState<TabId>("home");
   const [game, setGame] = useState<GameId>("slots");
@@ -153,8 +153,8 @@ export function CasinoApp() {
           });
           if (res.status === 403) {
             const body = (await res.json().catch(() => null)) as { error?: string } | null;
-            if (body?.error === "closed") {
-              if (!cancelled) setClosed(true);
+            if (body?.error === "closed" || body?.error === "blocked") {
+              if (!cancelled) setClosed(body.error);
               return;
             }
           }
@@ -167,8 +167,8 @@ export function CasinoApp() {
         const me = await fetch("/api/me");
         if (me.status === 403) {
           const body = (await me.clone().json().catch(() => null)) as { error?: string } | null;
-          if (body?.error === "closed") {
-            if (!cancelled) setClosed(true);
+          if (body?.error === "closed" || body?.error === "blocked") {
+            if (!cancelled) setClosed(body.error);
             return;
           }
         }
@@ -232,6 +232,11 @@ export function CasinoApp() {
     async function heartbeat() {
       try {
         const res = await fetch("/api/me");
+        if (res.status === 403 && !cancelled) {
+          const b = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (b?.error === "closed" || b?.error === "blocked") setClosed(b.error);
+          return;
+        }
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
           player?: SessionPlayer;
@@ -523,9 +528,13 @@ export function CasinoApp() {
           <p className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-wide">
             Nova Gift
           </p>
-          <p className="mt-3 text-base font-semibold">Мини-приложение временно закрыто</p>
+          <p className="mt-3 text-base font-semibold">
+            {closed === "blocked" ? "Доступ ограничен" : "Мини-приложение временно закрыто"}
+          </p>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            Мы скоро вернёмся. Попробуйте открыть позже.
+            {closed === "blocked"
+              ? "Ваш аккаунт заблокирован."
+              : "Мы скоро вернёмся. Попробуйте открыть позже."}
           </p>
         </div>
       </main>
@@ -1297,7 +1306,7 @@ function InventoryScreen({
   );
 }
 
-type AdminSection = "luck" | "withdrawals" | "referrals" | "players";
+type AdminSection = "luck" | "access" | "withdrawals" | "referrals" | "players";
 
 function AdminPanel({
   player,
@@ -1320,6 +1329,57 @@ function AdminPanel({
   const [luckBusy, setLuckBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<AdminSection>("luck");
+  const [appOpen, setAppOpen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void fetch("/api/admin/access")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { open?: boolean } | null) => {
+        if (d && typeof d.open === "boolean") setAppOpen(d.open);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function setAccess(open: boolean) {
+    if (!open && !window.confirm("Закрыть мини-апп для всех, кроме админов?")) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/access", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ open }),
+      });
+      if (res.ok) {
+        setAppOpen(open);
+        setStatus(open ? "Мини-апп открыт для всех" : "Мини-апп закрыт для всех");
+      } else setStatus("Не получилось, попробуйте ещё раз");
+    } catch {
+      setStatus("Сеть недоступна");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleBlock(u: AdminPlayerRow) {
+    const next = !u.blocked;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/players/block", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ playerId: u.id, blocked: next }),
+      });
+      if (res.ok) {
+        setUsers((list) => list.map((x) => (x.id === u.id ? { ...x, blocked: next } : x)));
+        setStatus(next ? "Игрок заблокирован" : "Игрок разблокирован");
+      } else if (res.status === 409) setStatus("Админа заблокировать нельзя");
+      else setStatus("Не получилось, попробуйте ещё раз");
+    } catch {
+      setStatus("Сеть недоступна");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const selected = users.find((u) => u.id === selectedId) ?? null;
 
@@ -1444,6 +1504,7 @@ function AdminPanel({
   const onlineCount = users.filter((u) => u.online).length;
   const sections: { id: AdminSection; label: string }[] = [
     { id: "luck", label: "Удача" },
+    { id: "access", label: "Доступ" },
     { id: "withdrawals", label: "Выводы" },
     { id: "referrals", label: "Рефералы" },
     { id: "players", label: "Игроки" },
@@ -1526,6 +1587,37 @@ function AdminPanel({
         </div>
       ) : null}
 
+      {section === "access" ? (
+        <div className="admin-luck">
+          <div className="text-xs font-semibold">Вход в мини-апп</div>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
+            Сейчас: {appOpen === null ? "…" : appOpen ? "открыт для всех" : "закрыт, заходят только админы"}.
+            Выключатель действует сразу, перезапуск не нужен.
+          </p>
+          <div className="admin-luck-chips mt-3">
+            <button
+              type="button"
+              className={`admin-luck-chip ${appOpen === true ? "is-active" : ""}`}
+              disabled={busy || appOpen === null}
+              onClick={() => void setAccess(true)}
+            >
+              Открыть всем
+            </button>
+            <button
+              type="button"
+              className={`admin-luck-chip ${appOpen === false ? "is-active" : ""}`}
+              disabled={busy || appOpen === null}
+              onClick={() => void setAccess(false)}
+            >
+              Закрыть всем
+            </button>
+          </div>
+          <p className="mt-3 text-[11px] text-[var(--muted)]">
+            Блокировка отдельного игрока: вкладка «Игроки», выберите игрока и нажмите «Заблокировать».
+          </p>
+        </div>
+      ) : null}
+
       {section === "withdrawals" ? <AdminWithdrawals /> : null}
       {section === "referrals" ? <AdminReferrals /> : null}
 
@@ -1549,7 +1641,7 @@ function AdminPanel({
                     <span className="admin-user-meta">
                       <span className="admin-user-name">{label}</span>
                       <span className="admin-user-sub">
-                        {u.online ? "в сети" : "не в сети"}
+                        {u.blocked ? "заблокирован" : u.online ? "в сети" : "не в сети"}
                         {u.telegramId != null ? ` · ${u.telegramId}` : " · demo"}
                       </span>
                     </span>
@@ -1582,6 +1674,16 @@ function AdminPanel({
               >
                 {busy ? "Сохраняем…" : "Сохранить баланс"}
               </button>
+              {selected.id !== player.id ? (
+                <button
+                  type="button"
+                  className="btn btn-soft mt-2 w-full py-2.5 text-sm"
+                  disabled={busy || loading}
+                  onClick={() => void toggleBlock(selected)}
+                >
+                  {selected.blocked ? "Разблокировать игрока" : "Заблокировать игрока"}
+                </button>
+              ) : null}
               <p className="mt-2 text-center text-[10px] text-[var(--muted)]">
                 Баланс пишется в базу и остаётся после выхода из мини-приложения
               </p>

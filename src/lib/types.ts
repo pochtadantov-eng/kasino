@@ -7,6 +7,7 @@ export type Player = {
   display_name: string;
   stars_balance: string;
   ton_balance: string;
+  blocked?: boolean;
   last_seen_at?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -20,6 +21,7 @@ export type AdminPlayerRow = {
   stars: number;
   ton: number;
   online: boolean;
+  blocked: boolean;
   lastSeenAt: string | null;
 };
 
