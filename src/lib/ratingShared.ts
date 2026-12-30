@@ -37,4 +37,6 @@ export type Rating = {
   rows: RatingRow[];
   /** The asking player, also when below the last place; null place: nothing spent. */
   me: { place: number | null; spent: number };
+  /** Current floor in TON of each prize gift, by slug; absent when unknown. */
+  prices: Record<string, number>;
 };

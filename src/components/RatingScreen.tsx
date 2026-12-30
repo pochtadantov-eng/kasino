@@ -32,13 +32,25 @@ function Spent({ value }: { value: number }) {
   );
 }
 
-function Step({ place, row }: { place: number; row: RatingRow | undefined }) {
+/** What the prize gift costs now; nothing when the market did not answer. */
+function Price({ tier, prices }: { tier: PrizeTier; prices: Rating["prices"] }) {
+  const value = tier.slug ? prices[tier.slug] : undefined;
+  if (!value) return null;
+  return (
+    <span className="rt-price">
+      {Math.round(value).toLocaleString("ru-RU")} <TonIcon size={12} />
+    </span>
+  );
+}
+
+function Step({ place, row, prices }: { place: number; row: RatingRow | undefined; prices: Rating["prices"] }) {
   const tier = prizeFor(place)!;
   return (
     <div className={`rt-step is-${MEDALS[place - 1]}${row?.me ? " is-me" : ""}`}>
       <b className="rt-medal">{place}</b>
       <Prize tier={tier} />
       <span className="rt-prize-name">{tier.name}</span>
+      <Price tier={tier} prices={prices} />
       <Avatar row={row} />
       <span className="rt-name">{row ? row.name : "Свободно"}</span>
       {row ? <Spent value={row.spent} /> : <span className="rt-spent">—</span>}
@@ -84,9 +96,9 @@ export function RatingScreen() {
       ) : (
         <>
           <div className="rt-podium">
-            <Step place={2} row={at(2)} />
-            <Step place={1} row={at(1)} />
-            <Step place={3} row={at(3)} />
+            <Step place={2} row={at(2)} prices={data.prices} />
+            <Step place={1} row={at(1)} prices={data.prices} />
+            <Step place={3} row={at(3)} prices={data.prices} />
           </div>
 
           <div className="rt-me">
@@ -107,6 +119,7 @@ export function RatingScreen() {
                     </b>
                     <small>{tier.name}</small>
                   </span>
+                  <Price tier={tier} prices={data.prices} />
                 </div>
                 {taken.map((row) => (
                   <div key={row.place} className={`rt-row${row.me ? " is-me" : ""}`}>

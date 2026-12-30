@@ -1,6 +1,7 @@
 import { adminTelegramIds } from "@/lib/admin";
 import { sql } from "@/lib/db";
-import { RATING_SIZE, type Rating } from "@/lib/ratingShared";
+import { fetchGiftFloors } from "@/lib/giftFloors";
+import { PRIZE_TIERS, RATING_SIZE, type Rating } from "@/lib/ratingShared";
 
 type Row = {
   id: string;
@@ -38,6 +39,10 @@ export async function getRating(playerId: string): Promise<Rating> {
     [adminTelegramIds(), RATING_SIZE, playerId],
   );
   const mine = rows.find((r) => r.id === playerId);
+  const floors = (await fetchGiftFloors()).bySlug;
+  const prices = Object.fromEntries(
+    PRIZE_TIERS.flatMap((t) => (t.slug && floors[t.slug] ? [[t.slug, floors[t.slug]!]] : [])),
+  );
   return {
     rows: rows
       .filter((r) => Number(r.place) <= RATING_SIZE)
@@ -49,5 +54,6 @@ export async function getRating(playerId: string): Promise<Rating> {
         me: r.id === playerId,
       })),
     me: { place: mine ? Number(mine.place) : null, spent: mine ? Number(mine.spent) : 0 },
+    prices,
   };
 }
