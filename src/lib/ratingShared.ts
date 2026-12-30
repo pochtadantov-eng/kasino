@@ -1,0 +1,40 @@
+/** How many places the rating has; below it there are no prizes. */
+export const RATING_SIZE = 100;
+
+export type PrizeTier = {
+  from: number;
+  to: number;
+  name: string;
+  /** A gift of this collection, or else `ton`. */
+  slug?: string;
+  ton?: number;
+};
+
+export const PRIZE_TIERS: PrizeTier[] = [
+  { from: 1, to: 1, name: "Resistance Dog", slug: "resistancedog" },
+  { from: 2, to: 2, name: "Loot Bag", slug: "lootbag" },
+  { from: 3, to: 3, name: "Ion Gem", slug: "iongem" },
+  { from: 4, to: 10, name: "Voodoo Doll", slug: "voodoodoll" },
+  { from: 11, to: 25, name: "Ionic Dryer", slug: "ionicdryer" },
+  { from: 26, to: 50, name: "Fresh Socks", slug: "freshsocks" },
+  { from: 51, to: RATING_SIZE, name: "3 TON", ton: 3 },
+];
+
+export function prizeFor(place: number): PrizeTier | null {
+  return PRIZE_TIERS.find((t) => place >= t.from && place <= t.to) ?? null;
+}
+
+export type RatingRow = {
+  place: number;
+  name: string;
+  photoUrl: string | null;
+  /** TON spent. */
+  spent: number;
+  me: boolean;
+};
+
+export type Rating = {
+  rows: RatingRow[];
+  /** The asking player, also when below the last place; null place: nothing spent. */
+  me: { place: number | null; spent: number };
+};

@@ -45,6 +45,7 @@ export async function POST(request: Request) {
     telegramId: validated.user.id,
     username: validated.user.username,
     displayName,
+    photoUrl: validated.user.photo_url,
   });
   if (player.inserted) {
     // an invitation that cannot be recorded must not keep the player out

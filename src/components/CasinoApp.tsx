@@ -19,6 +19,7 @@ import { PlayHubPlate } from "@/components/PlayHubPlate";
 import { AccountSheet } from "@/components/AccountSheet";
 import { AdminReferrals } from "@/components/AdminReferrals";
 import { InviteScreen } from "@/components/InviteScreen";
+import { RatingScreen } from "@/components/RatingScreen";
 import { AdminWithdrawals, SupportNote } from "@/components/Withdrawals";
 import { formatWait, type Withdrawal } from "@/lib/withdrawTime";
 import { UpgradeEpic } from "@/components/UpgradeEpic";
@@ -752,12 +753,7 @@ export function CasinoApp() {
         />
       ) : null}
 
-      {tab === "rating" ? (
-        <Placeholder
-          title="Рейтинг"
-          text="Таблица лидеров появится здесь — топ по выигрышам за сутки."
-        />
-      ) : null}
+      {tab === "rating" ? <RatingScreen /> : null}
 
       {tab === "inventory" ? (
         <InventoryScreen
