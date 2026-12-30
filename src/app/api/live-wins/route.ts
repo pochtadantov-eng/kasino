@@ -1,7 +1,7 @@
 import { adminTelegramIds } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { giftImageUrl, type LiveWin } from "@/lib/telegramGifts";
+import { type LiveWin } from "@/lib/telegramGifts";
 
 /** Gifts real players actually won in cases and upgrades. Operators and guests are left out. */
 export async function GET() {
@@ -37,8 +37,8 @@ export async function GET() {
     nft: true,
     nftId: r.nft_id,
     slug: r.slug,
-    imageUrl: giftImageUrl(r.slug, r.nft_id, "large"),
-    thumbUrl: giftImageUrl(r.slug, r.nft_id, "medium"),
+    imageUrl: `/api/gift-image?slug=${r.slug}&id=${r.nft_id}&q=large`,
+    thumbUrl: `/api/gift-image?slug=${r.slug}&id=${r.nft_id}&q=medium`,
   }));
 
   // Real TON and Stars payouts that came out ahead of the stake.
