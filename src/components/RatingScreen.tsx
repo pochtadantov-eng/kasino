@@ -7,6 +7,7 @@ import { GiftCut } from "@/components/NftCut";
 import { TonCoin } from "@/components/TonCoin";
 import { TonIcon } from "@/components/TonIcon";
 import { PRIZE_TIERS, prizeFor, type PrizeTier, type Rating, type RatingRow } from "@/lib/ratingShared";
+import { lastAnswer, loadScreen } from "@/lib/screenData";
 
 const MEDALS = ["gold", "silver", "bronze"] as const;
 
@@ -59,16 +60,15 @@ function Step({ place, row, prices }: { place: number; row: RatingRow | undefine
 }
 
 export function RatingScreen() {
-  const [data, setData] = useState<Rating | null>(null);
+  const [data, setData] = useState<Rating | null>(() => lastAnswer<Rating>("/api/rating")?.data ?? null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
     async function load() {
       try {
-        const res = await fetch("/api/rating", { cache: "no-store" });
-        if (!res.ok) throw new Error();
-        const next = (await res.json()) as Rating;
+        const { ok, data: next } = await loadScreen<Rating>("/api/rating");
+        if (!ok) throw new Error();
         if (alive) {
           setData(next);
           setFailed(false);

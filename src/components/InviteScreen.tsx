@@ -2,21 +2,34 @@
 
 import { useEffect, useState } from "react";
 import { REFERRAL_PERCENT, type ReferralInfo } from "@/lib/referralShared";
+import { forgetAnswer, lastAnswer, loadScreen, rememberAnswer } from "@/lib/screenData";
 import { SUPPORT_USERNAME } from "@/lib/withdrawTime";
 
 const ton = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 4 });
 
 export function InviteScreen() {
-  const [info, setInfo] = useState<ReferralInfo | null>(null);
+  const [info, setInfo] = useState<ReferralInfo | null>(
+    () => lastAnswer<ReferralInfo>("/api/referral")?.data ?? null,
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
   async function load(method: "GET" | "POST") {
     try {
-      const res = await fetch("/api/referral", { method, cache: "no-store" });
-      const data = (await res.json()) as ReferralInfo & { error?: string };
-      if (!res.ok) {
+      type Reply = ReferralInfo & { error?: string };
+      let ok: boolean;
+      let data: Reply;
+      if (method === "GET") {
+        ({ ok, data } = await loadScreen<Reply>("/api/referral"));
+      } else {
+        forgetAnswer("/api/referral");
+        const res = await fetch("/api/referral", { method, cache: "no-store" });
+        ok = res.ok;
+        data = (await res.json()) as Reply;
+        if (ok) rememberAnswer("/api/referral", data);
+      }
+      if (!ok) {
         setError(
           data.error === "telegram_required"
             ? "Приглашать можно только из Telegram"

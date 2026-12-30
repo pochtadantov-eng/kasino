@@ -53,6 +53,19 @@ const FREE_GIFT_MAX_TON = 40;
 /** Cheapest gift first; together 0.05%. */
 const FREE_GIFT_CHANCES = [0.0002, 0.00015, 0.0001, 0.00005];
 
+/** How many paid cases can be opened at once. */
+export const CASE_COUNTS = [1, 3, 6] as const;
+
+export type Rarity = "jackpot" | "rare" | "profit" | "loss";
+
+/** Colour of an item against the case price; the free case is measured against 1 TON. */
+export function caseRarity(value: number, price: number): Rarity {
+  price ||= 1;
+  if (value >= price * 8) return "jackpot";
+  if (value >= price * 2.5) return "rare";
+  return value > price ? "profit" : "loss";
+}
+
 export function getCase(id: string): CaseDef | null {
   return [FREE_CASE, ...CASES].find((c) => c.id === id) ?? null;
 }

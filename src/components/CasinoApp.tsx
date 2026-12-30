@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import type { AdminPlayerRow, Currency, SessionPlayer } from "@/lib/types";
 import { WalletScreen } from "@/components/WalletScreen";
@@ -12,6 +12,7 @@ import { ensureLiveFeedRunning } from "@/lib/liveFeedStore";
 import { RocketPlate } from "@/components/RocketPlate";
 import { LockIcon } from "@/components/ClosedMark";
 import { FREE_CASE } from "@/lib/cases";
+import { prefetchScreens } from "@/lib/screenData";
 import { CLOSED } from "@/lib/closedGames";
 import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
@@ -86,6 +87,7 @@ const STAKE_TON = [0.05, 0.1, 0.25, 0.5, 1];
 
 export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
+  const caseRolling = useRef(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -194,6 +196,7 @@ export function CasinoApp() {
   useEffect(() => {
     if (!player) return;
     void syncClaimedGiftsFromServer();
+    prefetchScreens();
     ensureLiveFeedRunning();
   }, [player?.id]);
 
@@ -208,7 +211,8 @@ export function CasinoApp() {
           player?: SessionPlayer;
           isAdmin?: boolean;
         };
-        if (cancelled || !data.player) return;
+        // a rolling case shows its own balance until it lands
+        if (cancelled || !data.player || caseRolling.current) return;
         setPlayer(data.player);
         setIsAdmin(Boolean(data.isAdmin));
       } catch {
@@ -227,12 +231,7 @@ export function CasinoApp() {
     return name.slice(0, 1).toUpperCase();
   }, [player]);
 
-  function haptic() {
-    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
-  }
-
   function openGame(id: GameId) {
-    haptic();
     setGame(id);
     setTab("play");
     setStatus("");
@@ -240,13 +239,16 @@ export function CasinoApp() {
 
   const [returnTab, setReturnTab] = useState<TabId>("home");
 
+  /** For Telegram's own back button; the app's buttons vibrate through TapFeedback. */
+  function haptic() {
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred("light");
+  }
+
   function openPlayHub() {
-    haptic();
     setTab("hub");
   }
 
   function openCases() {
-    haptic();
     setCasesReturnTab(tab === "hub" ? "hub" : "home");
     setCaseId(null);
     setTab("cases");
@@ -258,20 +260,17 @@ export function CasinoApp() {
   }
 
   function openUpgrade(gift?: ClaimedGift | null) {
-    haptic();
     setReturnTab(tab === "inventory" || tab === "hub" || tab === "cases" ? tab : "home");
     setUpgradeGift(gift ?? null);
     setTab("upgrade");
   }
 
   function goHome() {
-    haptic();
     setTab("home");
     setUpgradeGift(null);
   }
 
   function leaveUpgrade() {
-    haptic();
     setUpgradeGift(null);
     setTab(returnTab);
   }
@@ -354,7 +353,6 @@ export function CasinoApp() {
 
   function play() {
     if (!player || pending) return;
-    haptic();
     setStatus("");
     startTransition(async () => {
       if (game === "slots") setSpinning(true);
@@ -463,7 +461,6 @@ export function CasinoApp() {
   /** Stars top-up; TON and USDT go through the wallet panel. */
   async function deposit(amount: number) {
     if (!player) return;
-    haptic();
     const res = await fetch("/api/wallet/deposit", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -734,6 +731,9 @@ export function CasinoApp() {
           onSelect={setCaseId}
           player={player}
           onPlayerUpdate={(p) => setPlayer(p)}
+          onRolling={(rolling) => {
+            caseRolling.current = rolling;
+          }}
           onOpenInventory={() => setTab("inventory")}
           onOpenWallet={() => setTab("wallet")}
           onUpgrade={openUpgrade}
@@ -812,10 +812,7 @@ export function CasinoApp() {
                 ? "active"
                 : ""
             }`}
-            onClick={() => {
-              haptic();
-              setTab(id);
-            }}
+            onClick={() => setTab(id)}
           >
             <span className="nav-ico" aria-hidden>
               <NavIcon name={icon} />

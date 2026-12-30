@@ -41,6 +41,12 @@ function note(freq: number, at: number, length: number, volume: number, type: Os
   return osc;
 }
 
+/** A soft, short "tik" under a button press. */
+export function playTap() {
+  note(660, 0, 0.05, 0.05, "sine");
+  note(990, 0, 0.03, 0.02, "sine");
+}
+
 /** One item passing the marker, `at` seconds from now. */
 export function playCaseTick(at = 0) {
   return [
