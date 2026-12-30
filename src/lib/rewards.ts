@@ -293,8 +293,11 @@ type Metrics = {
   upgrades: number;
   upgradeWins: number;
   upgradeX2: number;
+  upgradeX4: number;
+  upgradeX8: number;
   casesOpened: number;
   casesBig: number;
+  casesHuge: number;
   gamePlays: number;
   gameBigWin: number;
   deposited: number;
@@ -307,35 +310,42 @@ type Metrics = {
  * One-time tasks, counted from what really happened in the account.
  */
 export const TASKS: TaskDef[] = [
-  { id: "upg_3", title: "Три апгрейда", text: "Прокрути апгрейдер 3 раза", reward: 150, target: 3, metric: "upgrades" },
-  { id: "upg_win", title: "Первая победа", text: "Выиграй апгрейд", reward: 200, target: 1, metric: "upgradeWins" },
-  { id: "upg_x2", title: "Иксы", text: "Выиграй апгрейд с множителем x2 или больше", reward: 1000, target: 1, metric: "upgradeX2" },
-  { id: "upg_x2_3", title: "Мастер иксов", text: "Выиграй 3 апгрейда с множителем x2 или больше", reward: 3500, target: 3, metric: "upgradeX2" },
-  { id: "case_5", title: "Любопытный", text: "Открой 5 кейсов", reward: 120, target: 5, metric: "casesOpened" },
-  { id: "case_25", title: "Коллекционер", text: "Открой 25 кейсов", reward: 600, target: 25, metric: "casesOpened" },
-  { id: "case_big", title: "Дорогой вкус", text: "Открой кейс за 50 TON или дороже", reward: 500, target: 1, metric: "casesBig" },
-  { id: "play_10", title: "Разогрев", text: "Сыграй 10 раз в слоты, рулетку или кости", reward: 100, target: 10, metric: "gamePlays" },
-  { id: "play_50", title: "В ударе", text: "Сыграй 50 раз в слоты, рулетку или кости", reward: 450, target: 50, metric: "gamePlays" },
-  { id: "win_x10", title: "Джекпот", text: "Выиграй в игре сумму в 10 раз больше ставки", reward: 1500, target: 1, metric: "gameBigWin" },
-  { id: "dep_first", title: "Первое пополнение", text: "Пополни баланс на 10 TON", reward: 150, target: 10, metric: "deposited" },
+  { id: "upg_10", title: "Десять апгрейдов", text: "Прокрути апгрейдер 10 раз", reward: 300, target: 10, metric: "upgrades" },
+  { id: "upg_50", title: "Апгрейд-марафон", text: "Прокрути апгрейдер 50 раз", reward: 2000, target: 50, metric: "upgrades" },
+  { id: "upg_win_5", title: "Пять побед", text: "Выиграй 5 апгрейдов", reward: 700, target: 5, metric: "upgradeWins" },
+  { id: "upg_x2_5", title: "Мастер иксов", text: "Выиграй 5 апгрейдов с множителем x2 или больше", reward: 2500, target: 5, metric: "upgradeX2" },
+  { id: "upg_x4", title: "Икс четыре", text: "Выиграй апгрейд с множителем x4 или больше", reward: 3000, target: 1, metric: "upgradeX4" },
+  { id: "upg_x8", title: "Икс восемь", text: "Выиграй апгрейд с множителем x8 или больше", reward: 8000, target: 1, metric: "upgradeX8" },
+  { id: "case_25", title: "Коллекционер", text: "Открой 25 кейсов", reward: 400, target: 25, metric: "casesOpened" },
+  { id: "case_100", title: "Кейс-маньяк", text: "Открой 100 кейсов", reward: 2000, target: 100, metric: "casesOpened" },
+  { id: "case_big", title: "Дорогой вкус", text: "Открой кейс за 100 TON или дороже", reward: 1200, target: 1, metric: "casesBig" },
+  { id: "case_huge", title: "Высшая лига", text: "Открой кейс за 300 TON или дороже", reward: 6000, target: 1, metric: "casesHuge" },
+  { id: "play_100", title: "Постоянный игрок", text: "Сыграй 100 раз в слоты, рулетку или кости", reward: 800, target: 100, metric: "gamePlays" },
+  { id: "play_500", title: "Завсегдатай", text: "Сыграй 500 раз в слоты, рулетку или кости", reward: 4000, target: 500, metric: "gamePlays" },
+  { id: "win_x25", title: "Джекпот", text: "Выиграй в игре сумму в 25 раз больше ставки (три семёрки или число в рулетке)", reward: 3000, target: 1, metric: "gameBigWin" },
+  { id: "win_x25_3", title: "Везунчик", text: "Сделай такой выигрыш в 25 раз больше ставки три раза", reward: 9000, target: 3, metric: "gameBigWin" },
   { id: "dep_100", title: "Серебряный путь", text: "Пополни баланс на 100 TON за всё время", reward: 800, target: 100, metric: "deposited" },
-  { id: "invite_1", title: "Друг в игре", text: "Пригласи друга, который пополнит баланс", reward: 700, target: 1, metric: "invited" },
-  { id: "invite_5", title: "Своя команда", text: "Пригласи 5 друзей, которые пополнят баланс", reward: 4000, target: 5, metric: "invited" },
-  { id: "level_gold", title: "Золотой статус", text: "Достигни уровня «Золото»", reward: 2500, target: 2, metric: "level" },
+  { id: "dep_1000", title: "Золотой путь", text: "Пополни баланс на 1000 TON за всё время", reward: 6000, target: 1000, metric: "deposited" },
+  { id: "invite_3", title: "Своя команда", text: "Пригласи 3 друзей, которые пополнят баланс", reward: 2500, target: 3, metric: "invited" },
+  { id: "invite_10", title: "Реферальная сеть", text: "Пригласи 10 друзей, которые пополнят баланс", reward: 12_000, target: 10, metric: "invited" },
+  { id: "level_diamond", title: "Алмазный статус", text: "Достигни уровня «Алмаз-Сапфир»", reward: 10_000, target: 3, metric: "level" },
 ];
 
 async function metrics(playerId: string, deposited: number): Promise<Metrics> {
-  const up = await sql<{ n: string; wins: string; x2: string }>(
+  const up = await sql<{ n: string; wins: string; x2: string; x4: string; x8: string }>(
     `select count(*) as n, count(*) filter (where win) as wins,
-            count(*) filter (where win and target_ton >= source_ton * 2) as x2
+            count(*) filter (where win and target_ton >= source_ton * 2) as x2,
+            count(*) filter (where win and target_ton >= source_ton * 4) as x4,
+            count(*) filter (where win and target_ton >= source_ton * 8) as x8
      from upgrade_log where player_id = $1`,
     [playerId],
   );
-  const bets = await sql<{ cases: string; big: string; plays: string; jack: string }>(
+  const bets = await sql<{ cases: string; big: string; huge: string; plays: string; jack: string }>(
     `select count(*) filter (where game like 'case\\_%') as cases,
-            count(*) filter (where game like 'case\\_%' and stake >= 50) as big,
+            count(*) filter (where game like 'case\\_%' and stake >= 100) as big,
+            count(*) filter (where game like 'case\\_%' and stake >= 300) as huge,
             count(*) filter (where game in ('slots', 'roulette', 'dice')) as plays,
-            count(*) filter (where game in ('slots', 'roulette', 'dice') and payout >= stake * 10) as jack
+            count(*) filter (where game in ('slots', 'roulette', 'dice') and payout >= stake * 25) as jack
      from bets where player_id = $1 and currency = 'ton'`,
     [playerId],
   );
@@ -347,8 +357,11 @@ async function metrics(playerId: string, deposited: number): Promise<Metrics> {
     upgrades: Number(up[0]?.n ?? 0),
     upgradeWins: Number(up[0]?.wins ?? 0),
     upgradeX2: Number(up[0]?.x2 ?? 0),
+    upgradeX4: Number(up[0]?.x4 ?? 0),
+    upgradeX8: Number(up[0]?.x8 ?? 0),
     casesOpened: Number(bets[0]?.cases ?? 0),
     casesBig: Number(bets[0]?.big ?? 0),
+    casesHuge: Number(bets[0]?.huge ?? 0),
     gamePlays: Number(bets[0]?.plays ?? 0),
     gameBigWin: Number(bets[0]?.jack ?? 0),
     deposited,
