@@ -28,6 +28,8 @@ export function validateInitData(initData: string): {
   ok: true;
   user: TelegramWebAppUser;
   authDate: number;
+  /** What followed `startapp=` in the link that opened the app. */
+  startParam: string | null;
 } | { ok: false; reason: string } {
   const token = botToken();
   if (!token) {
@@ -62,7 +64,7 @@ export function validateInitData(initData: string): {
   try {
     const user = JSON.parse(userRaw) as TelegramWebAppUser;
     if (!user?.id) return { ok: false, reason: "invalid_user" };
-    return { ok: true, user, authDate };
+    return { ok: true, user, authDate, startParam: params.get("start_param") };
   } catch {
     return { ok: false, reason: "invalid_user" };
   }

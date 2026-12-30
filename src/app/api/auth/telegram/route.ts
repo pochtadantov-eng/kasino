@@ -1,4 +1,5 @@
 import { upsertTelegramPlayer, toSessionPlayer } from "@/lib/players";
+import { bindNewPlayer } from "@/lib/referrals";
 import { writeSession } from "@/lib/session";
 import { validateInitData } from "@/lib/telegram";
 
@@ -45,6 +46,12 @@ export async function POST(request: Request) {
     username: validated.user.username,
     displayName,
   });
+  if (player.inserted) {
+    // an invitation that cannot be recorded must not keep the player out
+    await bindNewPlayer(player.id, validated.user.id, validated.startParam).catch((error: unknown) => {
+      console.error("referral bind failed", error);
+    });
+  }
   await writeSession({ playerId: player.id, demo: false });
   return Response.json(
     { player: toSessionPlayer(player, false) },

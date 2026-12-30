@@ -1,3 +1,4 @@
+import { parseRefParam, savePendingRef } from "./referrals";
 import { telegramApi } from "./telegram";
 
 export type TelegramUpdate = {
@@ -184,6 +185,12 @@ export async function handleBotMessage(update: TelegramUpdate): Promise<void> {
   const firstName = message.from?.first_name;
 
   if (text === "/start" || text.startsWith("/start ") || text === "/play") {
+    const code = parseRefParam(text.slice("/start ".length));
+    if (code && message.from) {
+      await savePendingRef(message.from.id, code).catch((error: unknown) => {
+        console.error("referral save failed", error);
+      });
+    }
     await sendWelcome(chatId, firstName);
     return;
   }
