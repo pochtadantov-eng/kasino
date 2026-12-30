@@ -28,7 +28,8 @@ let busy = false;
 let started = false;
 let loaded = false;
 let queue: LiveWin[] = [];
-let demoFeed = false;
+let demoFeed = true;
+let demoSequence = 0;
 let nextSlideAt = 0;
 let slideTimer: number | undefined;
 const seen = new Set<string>();
@@ -67,7 +68,21 @@ function schedule() {
     let win = queue.shift();
     if (!win && demoFeed) {
       try {
-        win = { ...(await createReadyLiveWin()), demo: true };
+        demoSequence += 1;
+        if (demoSequence % 3 === 0) {
+          win = {
+            id: `demo-ton-${Date.now()}-${demoSequence}`,
+            kind: "ton",
+            player: "Demo",
+            bg: "linear-gradient(145deg,#35aee2,#0879b8)",
+            tone: "color",
+            title: `${(0.5 + Math.random() * 4.5).toFixed(2)} TON`,
+            subtitle: "Демо-выигрыш",
+            demo: true,
+          };
+        } else {
+          win = { ...(await createReadyLiveWin()), demo: true };
+        }
       } catch {
         win = undefined;
       }
@@ -79,9 +94,9 @@ function schedule() {
 }
 
 /** Turn sample gifts on for demo accounts and off for real-money accounts. */
-export function setDemoLiveFeed(on: boolean) {
-  demoFeed = on;
-  if (!on) wins = wins.filter((w) => !w.demo);
+export function setDemoLiveFeed(_on: boolean) {
+  // The public feed shows demo wins to every visitor, alongside real wins.
+  demoFeed = true;
   emit();
 }
 
