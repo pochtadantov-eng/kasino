@@ -27,6 +27,9 @@ export function GiftCut({ slug, className }: { slug: string; className?: string 
   );
 }
 
+/** Other early collectible numbers to try when the wanted one has no animation. */
+const FALLBACK_IDS = [1, 2, 3, 4, 5, 6, 8, 9, 10];
+
 type Animation = { layers?: { nm?: string }[] };
 
 /** One exact collectible: the item layer of its own animation, without the backdrop. */
@@ -51,11 +54,23 @@ export function NftCut({
     let destroy = () => {};
     setFailed(false);
     void (async () => {
-      const [lottie, json] = await Promise.all([loadLottie(), loadAnimationJson(slug, nftId)]);
-      const data = json as Animation | null;
-      const layers = data?.layers?.filter((layer) => layer.nm === "Gift");
+      const lottie = await loadLottie();
+      // One collectible may have no animation of its own (not minted, no file):
+      // take the next ones rather than leave the prize standing still.
+      let data: Animation | null = null;
+      let layers: Animation["layers"];
+      for (const id of [nftId, ...FALLBACK_IDS.filter((x) => x !== nftId)]) {
+        if (cancelled) return;
+        const found = (await loadAnimationJson(slug, id)) as Animation | null;
+        const gift = found?.layers?.filter((layer) => layer.nm === "Gift");
+        if (found && gift?.length) {
+          data = found;
+          layers = gift;
+          break;
+        }
+      }
       if (cancelled || !box.current) return;
-      if (!layers?.length) {
+      if (!data || !layers?.length) {
         setFailed(true);
         return;
       }
