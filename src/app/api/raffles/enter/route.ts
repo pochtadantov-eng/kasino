@@ -1,10 +1,13 @@
 import { requirePlayer } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { depositedTon, enterRaffle } from "@/lib/rewards";
+import { depositedTon, enterRaffle, rewardsAvailable } from "@/lib/rewards";
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
+  if (!rewardsAvailable(auth.player.telegramId)) {
+    return Response.json({ error: "unavailable" }, { status: 403 });
+  }
   const limited = rateLimit(`raffle:${auth.player.id}`, 30, 60 * 1000);
   if (!limited.ok) return Response.json({ error: "rate_limited" }, { status: 429 });
 

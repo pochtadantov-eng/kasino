@@ -250,10 +250,10 @@ export async function runChannelTick(now = new Date()): Promise<TickResult> {
     if (last !== from) await kvSet("chbot:bet", String(last));
   }
 
-  // 2. finished raffles
-  await ensureRaffles(now.getTime());
-  await drawDueRaffles();
-  {
+  // 2. finished raffles, only while the players can take part in them
+  if (process.env.REWARDS_OPEN?.trim() === "1") {
+    await ensureRaffles(now.getTime());
+    await drawDueRaffles();
     const drawn = await sql<{
       id: string;
       title: string;

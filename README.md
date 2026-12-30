@@ -90,3 +90,5 @@ TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=dev-secret APP_URL=https://... np
 2. `npm run channel:bot` — держит бота в работе (раз в минуту дёргает `/api/channel-bot/tick`), или любой cron-пингер на тот же адрес с заголовком `Authorization: Bearer <CHANNEL_BOT_SECRET>`.
 
 Мини-апп закрыт для всех, кроме операторов, пока не задано `APP_OPEN=1`.
+
+Награды (билеты, розыгрыши, задания) закрыты для игроков, пока не задано `REWARDS_OPEN=1`; операторам они доступны всегда.

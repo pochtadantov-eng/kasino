@@ -1,7 +1,6 @@
 import { adminTelegramIds } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { fetchGiftFloors } from "@/lib/giftFloors";
-import { ratingSeedEnabled, withSeed } from "@/lib/ratingSeed";
 import { PRIZE_TIERS, RATING_SIZE, WINNERS_SIZE, type Rating } from "@/lib/ratingShared";
 
 type Row = {
@@ -19,11 +18,6 @@ type Row = {
  * balance can be set by hand, are not in it.
  */
 export async function getRating(playerId: string): Promise<Rating> {
-  const real = await getRealRating(playerId);
-  return ratingSeedEnabled() ? withSeed(real) : real;
-}
-
-async function getRealRating(playerId: string): Promise<Rating> {
   // the prices come from another site: ask while the database is working
   const floorsReply = fetchGiftFloors();
   const rows = await sql<Row>(

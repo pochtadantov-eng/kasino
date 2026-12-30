@@ -159,12 +159,17 @@ function Task({ task, onClaim }: { task: TaskDto; onClaim: (id: string) => void 
 export function RewardsScreen() {
   const [data, setData] = useState<RewardsData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState("");
 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/rewards", { cache: "no-store" });
+      if (res.status === 403) {
+        setUnavailable(true);
+        return;
+      }
       if (!res.ok) throw new Error();
       setData((await res.json()) as RewardsData);
       setFailed(false);
@@ -212,6 +217,17 @@ export function RewardsScreen() {
       setToast("Сеть недоступна");
     }
     window.setTimeout(() => setToast(""), 2500);
+  }
+
+  if (unavailable) {
+    return (
+      <section className="fade-up px-4 pb-4 pt-6 text-center">
+        <h2 className="text-xl font-bold">Награды</h2>
+        <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">
+          Розыгрыши и задания скоро появятся. Следите за обновлениями.
+        </p>
+      </section>
+    );
   }
 
   if (!data) return <p className="up-empty">{failed ? "Не удалось загрузить" : "Загрузка…"}</p>;
