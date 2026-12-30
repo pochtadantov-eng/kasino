@@ -93,6 +93,7 @@ export function CasinoApp() {
   const [player, setPlayer] = useState<SessionPlayer | null>(null);
   const caseRolling = useRef(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -176,6 +177,7 @@ export function CasinoApp() {
           if (!cancelled) {
             setPlayer(data.player);
             setIsAdmin(Boolean(data.isAdmin));
+            setRewardsOpen(Boolean(data.rewardsOpen));
             setPayments(data.payments);
           }
           return;
@@ -807,7 +809,7 @@ export function CasinoApp() {
 
       {tab === "invite" ? <InviteScreen /> : null}
 
-      {tab === "rewards" ? <RewardsScreen /> : null}
+      {tab === "rewards" ? <RewardsScreen open={rewardsOpen} /> : null}
 
       {tab === "profile" ? (
         <ProfileScreen onOpenAdmin={() => setTab("admin")} onOpenRewards={() => setTab("rewards")} />

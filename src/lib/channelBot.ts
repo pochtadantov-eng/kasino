@@ -8,7 +8,7 @@
 import { adminTelegramIds } from "@/lib/admin";
 import { getCase } from "@/lib/cases";
 import { sql } from "@/lib/db";
-import { drawDueRaffles, ensureRaffles, anonTag } from "@/lib/rewards";
+import { drawDueRaffles, ensureRaffles, anonTag, rewardsOpen } from "@/lib/rewards";
 import { GIFT_COLLECTIONS } from "@/lib/telegramGifts";
 
 export type ChannelConfig = {
@@ -251,7 +251,7 @@ export async function runChannelTick(now = new Date()): Promise<TickResult> {
   }
 
   // 2. finished raffles, only while the players can take part in them
-  if (process.env.REWARDS_OPEN?.trim() === "1") {
+  if (rewardsOpen()) {
     await ensureRaffles(now.getTime());
     await drawDueRaffles();
     const drawn = await sql<{

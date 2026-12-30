@@ -1,7 +1,7 @@
 /** Profile stats, tickets, raffles and tasks. Server only. */
 
 import { createHash, randomInt } from "node:crypto";
-import { adminTelegramIds, isAdminTelegramId } from "@/lib/admin";
+import { adminTelegramIds } from "@/lib/admin";
 import { sql } from "@/lib/db";
 import { fetchGiftFloors } from "@/lib/giftFloors";
 import { findCollection, grantGift } from "@/lib/giftInventory";
@@ -16,9 +16,9 @@ import { nextDrawEnd } from "@/lib/ratingShared";
 import type { ProfileData, RaffleDto, TaskDto } from "@/lib/rewardsShared";
 import { giftTonPrice } from "@/lib/upgradeOdds";
 
-/** Tickets, raffles and tasks stay shut for players until REWARDS_OPEN=1; operators can always use them. */
-export function rewardsAvailable(telegramId: number | null): boolean {
-  return process.env.REWARDS_OPEN?.trim() === "1" || isAdminTelegramId(telegramId);
+/** Tickets, raffles and tasks stay shut for everyone, operators included, until REWARDS_OPEN=1. */
+export function rewardsOpen(): boolean {
+  return process.env.REWARDS_OPEN?.trim() === "1";
 }
 
 const WEEK_MS = 7 * 86_400_000;

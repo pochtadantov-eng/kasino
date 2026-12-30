@@ -1,5 +1,6 @@
 import { isAdminTelegramId } from "@/lib/admin";
 import { requirePlayer } from "@/lib/auth";
+import { rewardsOpen } from "@/lib/rewards";
 import { touchLastSeen } from "@/lib/players";
 import { starsPaymentsEnabled } from "@/lib/telegram";
 import { tonDepositsEnabled, tonReceiveAddress } from "@/lib/ton";
@@ -16,6 +17,7 @@ export async function GET() {
     {
       player: auth.player,
       isAdmin: isAdminTelegramId(auth.player.telegramId),
+      rewardsOpen: rewardsOpen(),
       payments: {
         stars: live,
         ton: tonOk || !live,

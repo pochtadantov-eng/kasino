@@ -156,7 +156,7 @@ function Task({ task, onClaim }: { task: TaskDto; onClaim: (id: string) => void 
   );
 }
 
-export function RewardsScreen() {
+export function RewardsScreen({ open: available }: { open: boolean }) {
   const [data, setData] = useState<RewardsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -179,6 +179,7 @@ export function RewardsScreen() {
   }, []);
 
   useEffect(() => {
+    if (!available) return;
     void load();
     const poll = window.setInterval(() => void load(), 20_000);
     const tick = window.setInterval(() => setNow(Date.now()), 1000);
@@ -186,7 +187,7 @@ export function RewardsScreen() {
       window.clearInterval(poll);
       window.clearInterval(tick);
     };
-  }, [load]);
+  }, [load, available]);
 
   async function enter(raffleId: string, tickets: number): Promise<string> {
     try {
@@ -219,7 +220,7 @@ export function RewardsScreen() {
     window.setTimeout(() => setToast(""), 2500);
   }
 
-  if (unavailable) {
+  if (!available || unavailable) {
     return (
       <section className="fade-up px-4 pb-4 pt-6 text-center">
         <h2 className="text-xl font-bold">Награды</h2>

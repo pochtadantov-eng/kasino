@@ -1,11 +1,11 @@
 import { requirePlayer } from "@/lib/auth";
-import { depositedTon, listRaffles, listTasks, rewardsAvailable, syncDepositTickets } from "@/lib/rewards";
+import { depositedTon, listRaffles, listTasks, rewardsOpen, syncDepositTickets } from "@/lib/rewards";
 import type { RewardsData } from "@/lib/rewardsShared";
 
 export async function GET() {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
-  if (!rewardsAvailable(auth.player.telegramId)) {
+  if (!rewardsOpen()) {
     return Response.json({ error: "unavailable" }, { status: 403 });
   }
   const deposited = await depositedTon(auth.player.id);

@@ -1,10 +1,10 @@
 import { requirePlayer } from "@/lib/auth";
-import { claimTask, depositedTon, rewardsAvailable } from "@/lib/rewards";
+import { claimTask, depositedTon, rewardsOpen } from "@/lib/rewards";
 
 export async function POST(request: Request) {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
-  if (!rewardsAvailable(auth.player.telegramId)) {
+  if (!rewardsOpen()) {
     return Response.json({ error: "unavailable" }, { status: 403 });
   }
   const body = (await request.json().catch(() => null)) as { taskId?: unknown } | null;
