@@ -48,9 +48,9 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
 
   if (!data) return <p className="up-empty">{failed ? "Не удалось загрузить" : "Загрузка…"}</p>;
 
-  const level = levelFor(data.deposited);
+  const level = levelFor(data.wagered);
   const next = LEVELS[level.index + 1] ?? null;
-  const progress = levelProgress(data.deposited);
+  const progress = levelProgress(data.wagered);
 
   return (
     <section className="fade-up pf px-4 pb-4 pt-1">
@@ -67,7 +67,7 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
         <p className="pf-next">
           {next ? (
             <>
-              До уровня «{next.name}»: {num(Math.max(0, next.from - data.deposited))} <TonIcon size={12} /> пополнений
+              До уровня «{next.name}»: осталось поставить {num(Math.max(0, next.from - data.wagered))} <TonIcon size={12} />
             </>
           ) : (
             "Высший уровень достигнут"
@@ -113,15 +113,19 @@ export function ProfileScreen({ onOpenAdmin, onOpenRewards }: { onOpenAdmin: () 
               </small>
             </span>
             <span className="pf-level-perks">
-              {l.ticketBonus ? `+${l.ticketBonus}% билетов` : "базовый"}
-              {l.index >= VIP_MIN_LEVEL ? " · VIP" : ""}
+              {l.index === level.index ? "текущий" : l.index < level.index ? "получено" : "🔒"}
+              <small>
+                {l.reward ? `+${num(l.reward, 0)} билетов` : "старт"}
+                {l.ticketBonus ? ` · +${l.ticketBonus}% к билетам за депозит` : ""}
+                {l.index >= VIP_MIN_LEVEL ? " · VIP-розыгрыши" : ""}
+              </small>
             </span>
           </div>
         ))}
       </div>
       <p className="pf-note">
-        Уровень зависит от суммы всех пополнений. Бонус добавляется к билетам за пополнения, а с уровня «Золото» открываются
-        VIP-розыгрыши с дорогими подарками.
+        Уровень растёт от суммы всех ваших ставок в TON, включая кейсы и апгрейды. За каждый новый уровень один раз
+        начисляются билеты, бонус увеличивает билеты за пополнения, а с уровня «Золото» открываются VIP-розыгрыши.
       </p>
 
       {data.isAdmin ? (

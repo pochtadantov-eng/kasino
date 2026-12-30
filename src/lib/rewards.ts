@@ -8,6 +8,7 @@ import { findCollection, grantGift } from "@/lib/giftInventory";
 import {
   depositBlocks,
   levelFor,
+  LEVELS,
   ticketsForBlock,
   DEPOSIT_STEP_TON,
   VIP_MIN_LEVEL,
@@ -38,11 +39,38 @@ export async function depositedTon(playerId: string): Promise<number> {
   return Number(rows[0]?.total ?? 0);
 }
 
+/** Everything the player has staked in TON; this is what sets the level. */
+export async function turnoverTon(playerId: string): Promise<number> {
+  const rows = await sql<{ total: string | null }>(
+    `select sum(stake) as total from bets where player_id = $1 and currency = 'ton'`,
+    [playerId],
+  );
+  return Number(rows[0]?.total ?? 0);
+}
+
+/** Pays the one-time tickets of every level reached so far; each is paid once. */
+export async function syncLevelTickets(playerId: string, staked: number): Promise<void> {
+  const reached = LEVELS.filter((l) => l.reward > 0 && staked >= l.from);
+  if (!reached.length) return;
+  await sql(
+    `with ins as (
+       insert into ticket_ledger (player_id, amount, kind, ref)
+       select $1, r.amount, 'level', 'l' || r.idx
+       from unnest($2::int[], $3::int[]) as r(idx, amount)
+       on conflict (player_id, kind, ref) do nothing
+       returning amount
+     )
+     update players set tickets = tickets + coalesce((select sum(amount) from ins), 0)::int
+     where id = $1`,
+    [playerId, reached.map((l) => l.index), reached.map((l) => l.reward)],
+  );
+}
+
 /** Grants the tickets earned by deposits that have not been paid out yet; safe to call at any time. */
 export async function syncDepositTickets(playerId: string, deposited?: number): Promise<number> {
   const total = deposited ?? (await depositedTon(playerId));
   const blocks = Math.min(depositBlocks(total), MAX_BLOCKS_PER_SYNC);
-  const perBlock = ticketsForBlock(levelFor(total));
+  const perBlock = ticketsForBlock(levelFor(await turnoverTon(playerId)));
   const rows = await sql<{ tickets: number }>(
     `with ins as (
        insert into ticket_ledger (player_id, amount, kind, ref)
@@ -62,6 +90,7 @@ export async function syncDepositTickets(playerId: string, deposited?: number): 
 
 export async function getProfile(playerId: string, name: string, telegramId: number | null): Promise<ProfileData> {
   const deposited = await depositedTon(playerId);
+  await syncLevelTickets(playerId, await turnoverTon(playerId));
   const tickets = await syncDepositTickets(playerId, deposited);
   const bets = await sql<{ wagered: string | null; won: string | null; n: string }>(
     `select sum(stake) as wagered, sum(payout) as won, count(*) as n
@@ -199,7 +228,7 @@ export function anonTag(playerId: string): string {
 export async function listRaffles(playerId: string, deposited: number): Promise<RaffleDto[]> {
   await ensureRaffles();
   await drawDueRaffles();
-  const level = levelFor(deposited).index;
+  const level = levelFor(await turnoverTon(playerId)).index;
   const rows = await sql<RaffleRow>(
     `select * from raffles
      where status = 'open' or drawn_at > now() - interval '3 days'
@@ -255,7 +284,7 @@ export async function enterRaffle(
   const found = await sql<RaffleRow>(`select * from raffles where id = $1`, [raffleId]);
   const raffle = found[0];
   if (!raffle) return { ok: false, error: "not_found" };
-  if (levelFor(deposited).index < raffle.min_level) return { ok: false, error: "level" };
+  if (levelFor(await turnoverTon(playerId)).index < raffle.min_level) return { ok: false, error: "level" };
   // the balance, the journal and the entry change in one statement, so a short balance changes nothing
   const rows = await sql<{ tickets: number; balance: number }>(
     `with spent as (
@@ -371,7 +400,7 @@ async function metrics(playerId: string, deposited: number): Promise<Metrics> {
     gameBigWin: Number(bets[0]?.jack ?? 0),
     deposited,
     invited: Number(inv[0]?.n ?? 0),
-    level: levelFor(deposited).index,
+    level: levelFor(await turnoverTon(playerId)).index,
   };
 }
 
