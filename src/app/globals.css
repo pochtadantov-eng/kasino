@@ -175,6 +175,11 @@ body {
   border: 1px solid var(--line);
 }
 
+.live-online b {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
 .live-block {
   display: flex;
   align-items: stretch;
