@@ -1,0 +1,403 @@
+/** Profile stats, tickets, raffles and tasks. Server only. */
+
+import { createHash, randomInt } from "node:crypto";
+import { adminTelegramIds } from "@/lib/admin";
+import { sql } from "@/lib/db";
+import { fetchGiftFloors } from "@/lib/giftFloors";
+import { findCollection, grantGift } from "@/lib/giftInventory";
+import {
+  depositBlocks,
+  levelFor,
+  ticketsForBlock,
+  DEPOSIT_STEP_TON,
+  VIP_MIN_LEVEL,
+} from "@/lib/levels";
+import { nextDrawEnd } from "@/lib/ratingShared";
+import type { ProfileData, RaffleDto, TaskDto } from "@/lib/rewardsShared";
+import { giftTonPrice } from "@/lib/upgradeOdds";
+
+const WEEK_MS = 7 * 86_400_000;
+/** More than this many deposit blocks are never granted in one call. */
+const MAX_BLOCKS_PER_SYNC = 20_000;
+
+/** Defaults for the prizes; change them here. A collection that does not exist is skipped. */
+export const WEEKLY_PRIZES = ["voodoodoll", "ionicdryer", "nekohelmet", "signetring", "toybear"];
+export const VIP_PRIZES = ["durovscap", "resistancedog", "heartlocket"];
+
+export async function depositedTon(playerId: string): Promise<number> {
+  const rows = await sql<{ total: string | null }>(
+    `select sum(amount) as total from ledger
+     where player_id = $1 and currency = 'ton' and kind in ('ton_payment', 'stars_convert')`,
+    [playerId],
+  );
+  return Number(rows[0]?.total ?? 0);
+}
+
+/** Grants the tickets earned by deposits that have not been paid out yet; safe to call at any time. */
+export async function syncDepositTickets(playerId: string, deposited?: number): Promise<number> {
+  const total = deposited ?? (await depositedTon(playerId));
+  const blocks = Math.min(depositBlocks(total), MAX_BLOCKS_PER_SYNC);
+  const perBlock = ticketsForBlock(levelFor(total));
+  const rows = await sql<{ tickets: number }>(
+    `with ins as (
+       insert into ticket_ledger (player_id, amount, kind, ref)
+       select $1, $3::int, 'deposit', 'b' || n from generate_series(1, $2::int) as n
+       on conflict (player_id, kind, ref) do nothing
+       returning amount
+     ), upd as (
+       update players set tickets = tickets + coalesce((select sum(amount) from ins), 0)::int
+       where id = $1
+       returning tickets
+     )
+     select tickets from upd`,
+    [playerId, blocks, perBlock],
+  );
+  return Number(rows[0]?.tickets ?? 0);
+}
+
+export async function getProfile(playerId: string, name: string, telegramId: number | null): Promise<ProfileData> {
+  const deposited = await depositedTon(playerId);
+  const tickets = await syncDepositTickets(playerId, deposited);
+  const bets = await sql<{ wagered: string | null; won: string | null; n: string }>(
+    `select sum(stake) as wagered, sum(payout) as won, count(*) as n
+     from bets where player_id = $1 and currency = 'ton'`,
+    [playerId],
+  );
+  const wd = await sql<{ status: string; n: string }>(
+    `select status, count(*) as n from gift_withdrawals where player_id = $1 group by status`,
+    [playerId],
+  );
+  const count = (status: string) => Number(wd.find((r) => r.status === status)?.n ?? 0);
+  const into = deposited % DEPOSIT_STEP_TON;
+  return {
+    name,
+    deposited,
+    wagered: Number(bets[0]?.wagered ?? 0),
+    won: Number(bets[0]?.won ?? 0),
+    bets: Number(bets[0]?.n ?? 0),
+    withdrawnGifts: count("sent"),
+    pendingWithdrawals: count("pending"),
+    tickets,
+    nextTicketsIn: Math.round((DEPOSIT_STEP_TON - into) * 100) / 100,
+    isAdmin: telegramId != null && adminTelegramIds().includes(telegramId),
+  };
+}
+
+/* —— raffles —— */
+
+function pickBy<T>(list: T[], salt: number): T {
+  return list[Math.abs(salt) % list.length]!;
+}
+
+/** Makes this week's two raffles if they are not there yet. */
+export async function ensureRaffles(now = Date.now()): Promise<void> {
+  const end = nextDrawEnd(now);
+  const start = end - WEEK_MS;
+  const week = Math.floor(start / WEEK_MS);
+  const kinds = [
+    { kind: "weekly" as const, title: "Еженедельный розыгрыш", prizes: WEEKLY_PRIZES, minLevel: 0 },
+    { kind: "vip" as const, title: "VIP-розыгрыш", prizes: VIP_PRIZES, minLevel: VIP_MIN_LEVEL },
+  ];
+  for (const k of kinds) {
+    const usable = k.prizes.filter((slug) => findCollection(slug));
+    if (!usable.length) continue;
+    const slug = pickBy(usable, week);
+    const collection = findCollection(slug)!;
+    await sql(
+      `insert into raffles (id, kind, title, prize_slug, prize_name, min_level, starts_at, ends_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (id) do nothing`,
+      [
+        `${k.kind}-${start}`,
+        k.kind,
+        k.title,
+        slug,
+        collection.name,
+        k.minLevel,
+        new Date(start).toISOString(),
+        new Date(end).toISOString(),
+      ],
+    );
+  }
+}
+
+type RaffleRow = {
+  id: string;
+  kind: "weekly" | "vip";
+  title: string;
+  prize_slug: string;
+  prize_name: string;
+  min_level: number;
+  ends_at: string | Date;
+  status: "open" | "drawn";
+  winner_id: string | null;
+  prize_granted: boolean;
+};
+
+/** Each ticket is one equal chance: a player's odds are their tickets over all tickets. */
+export function pickWinner(entries: { playerId: string; tickets: number }[], roll: (max: number) => number): string | null {
+  const total = entries.reduce((sum, e) => sum + e.tickets, 0);
+  if (!(total > 0)) return null;
+  let point = roll(total);
+  for (const e of entries) {
+    if (point < e.tickets) return e.playerId;
+    point -= e.tickets;
+  }
+  return entries[entries.length - 1]!.playerId;
+}
+
+/** Draws every raffle whose time is up, then hands out prizes that are still owed. */
+export async function drawDueRaffles(): Promise<void> {
+  const due = await sql<RaffleRow>(`select * from raffles where status = 'open' and ends_at <= now()`);
+  for (const r of due) {
+    const entries = await sql<{ player_id: string; tickets: number }>(
+      `select player_id, tickets from raffle_entries where raffle_id = $1 order by player_id`,
+      [r.id],
+    );
+    const winner = pickWinner(
+      entries.map((e) => ({ playerId: e.player_id, tickets: Number(e.tickets) })),
+      (max) => randomInt(0, max),
+    );
+    // only one caller can move it out of 'open'
+    await sql(
+      `update raffles set status = 'drawn', winner_id = $2, drawn_at = now(), prize_granted = $3
+       where id = $1 and status = 'open'`,
+      [r.id, winner, winner === null],
+    );
+  }
+  const owed = await sql<RaffleRow>(
+    `select * from raffles where status = 'drawn' and winner_id is not null and prize_granted = false`,
+  );
+  for (const r of owed) {
+    const collection = findCollection(r.prize_slug);
+    if (!collection) continue;
+    const floors = await fetchGiftFloors();
+    const ton = giftTonPrice(collection.slug, 1.6, floors.bySlug);
+    await grantGift(r.winner_id!, {
+      id: `raffle:${r.id}`,
+      slug: collection.slug,
+      name: collection.name,
+      model: collection.models[0] ?? "Default",
+      nftId: 1 + randomInt(0, Math.min(collection.maxId, 400)),
+      multiplier: Math.max(0.01, Number((ton / 10).toFixed(4))),
+      source: "raffle",
+      sellable: true,
+    });
+    await sql(`update raffles set prize_granted = true where id = $1`, [r.id]);
+  }
+}
+
+export function anonTag(playerId: string): string {
+  return `Игрок ••${createHash("sha1").update(playerId).digest("hex").slice(0, 4)}`;
+}
+
+export async function listRaffles(playerId: string, deposited: number): Promise<RaffleDto[]> {
+  await ensureRaffles();
+  await drawDueRaffles();
+  const level = levelFor(deposited).index;
+  const rows = await sql<RaffleRow>(
+    `select * from raffles
+     where status = 'open' or drawn_at > now() - interval '3 days'
+     order by status, kind, ends_at desc
+     limit 12`,
+  );
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const totals = await sql<{ raffle_id: string; tickets: string; players: string }>(
+    `select raffle_id, sum(tickets) as tickets, count(*) as players
+     from raffle_entries where raffle_id = any($1::text[]) group by raffle_id`,
+    [ids],
+  );
+  const mine = await sql<{ raffle_id: string; tickets: number }>(
+    `select raffle_id, tickets from raffle_entries where raffle_id = any($1::text[]) and player_id = $2`,
+    [ids, playerId],
+  );
+  const floors = (await fetchGiftFloors()).bySlug;
+  return rows.map((r) => {
+    const total = Number(totals.find((t) => t.raffle_id === r.id)?.tickets ?? 0);
+    const my = Number(mine.find((m) => m.raffle_id === r.id)?.tickets ?? 0);
+    const floor = floors[r.prize_slug];
+    return {
+      id: r.id,
+      kind: r.kind,
+      title: r.title,
+      prize: { slug: r.prize_slug, name: r.prize_name, ton: typeof floor === "number" ? floor : null },
+      minLevel: r.min_level,
+      locked: level < r.min_level,
+      endsAt: new Date(r.ends_at).getTime(),
+      status: r.status,
+      totalTickets: total,
+      participants: Number(totals.find((t) => t.raffle_id === r.id)?.players ?? 0),
+      myTickets: my,
+      myChance: total > 0 ? Math.round((my / total) * 10_000) / 100 : 0,
+      won: r.status === "drawn" && r.winner_id === playerId,
+      winnerTag: r.status === "drawn" && r.winner_id ? anonTag(r.winner_id) : null,
+    };
+  });
+}
+
+export type EnterResult =
+  | { ok: true; tickets: number; entryTickets: number }
+  | { ok: false; error: "not_found" | "closed" | "level" | "tickets" | "bad_amount" };
+
+export async function enterRaffle(
+  playerId: string,
+  raffleId: string,
+  amount: number,
+  deposited: number,
+): Promise<EnterResult> {
+  if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) return { ok: false, error: "bad_amount" };
+  const found = await sql<RaffleRow>(`select * from raffles where id = $1`, [raffleId]);
+  const raffle = found[0];
+  if (!raffle) return { ok: false, error: "not_found" };
+  if (levelFor(deposited).index < raffle.min_level) return { ok: false, error: "level" };
+  // the balance, the journal and the entry change in one statement, so a short balance changes nothing
+  const rows = await sql<{ tickets: number; balance: number }>(
+    `with spent as (
+       update players set tickets = tickets - $3::int
+       where id = $2 and tickets >= $3::int
+         and exists (select 1 from raffles where id = $1 and status = 'open' and ends_at > now())
+       returning id, tickets
+     ), log as (
+       insert into ticket_ledger (player_id, amount, kind, ref)
+       select id, -$3::int, 'raffle_entry', $4 from spent
+     ), entry as (
+       insert into raffle_entries (raffle_id, player_id, tickets)
+       select $1, id, $3::int from spent
+       on conflict (raffle_id, player_id)
+       do update set tickets = raffle_entries.tickets + excluded.tickets
+       returning tickets
+     )
+     select entry.tickets as tickets, (select tickets from spent) as balance from entry`,
+    [raffleId, playerId, amount, `${raffleId}:${Date.now()}:${randomInt(0, 1_000_000)}`],
+  );
+  if (!rows[0]) {
+    const open = await sql(`select 1 from raffles where id = $1 and status = 'open' and ends_at > now()`, [raffleId]);
+    return { ok: false, error: open.length ? "tickets" : "closed" };
+  }
+  return { ok: true, tickets: Number(rows[0].balance), entryTickets: Number(rows[0].tickets) };
+}
+
+/* —— tasks —— */
+
+type TaskDef = {
+  id: string;
+  title: string;
+  text: string;
+  reward: number;
+  target: number;
+  metric: keyof Metrics;
+};
+
+type Metrics = {
+  upgrades: number;
+  upgradeWins: number;
+  upgradeX2: number;
+  casesOpened: number;
+  casesBig: number;
+  gamePlays: number;
+  gameBigWin: number;
+  deposited: number;
+  invited: number;
+  level: number;
+};
+
+/**
+ * Rewards follow the effort; for scale, 10 TON of deposits gives 200 tickets.
+ * One-time tasks, counted from what really happened in the account.
+ */
+export const TASKS: TaskDef[] = [
+  { id: "upg_3", title: "Три апгрейда", text: "Прокрути апгрейдер 3 раза", reward: 150, target: 3, metric: "upgrades" },
+  { id: "upg_win", title: "Первая победа", text: "Выиграй апгрейд", reward: 200, target: 1, metric: "upgradeWins" },
+  { id: "upg_x2", title: "Иксы", text: "Выиграй апгрейд с множителем x2 или больше", reward: 1000, target: 1, metric: "upgradeX2" },
+  { id: "upg_x2_3", title: "Мастер иксов", text: "Выиграй 3 апгрейда с множителем x2 или больше", reward: 3500, target: 3, metric: "upgradeX2" },
+  { id: "case_5", title: "Любопытный", text: "Открой 5 кейсов", reward: 120, target: 5, metric: "casesOpened" },
+  { id: "case_25", title: "Коллекционер", text: "Открой 25 кейсов", reward: 600, target: 25, metric: "casesOpened" },
+  { id: "case_big", title: "Дорогой вкус", text: "Открой кейс за 50 TON или дороже", reward: 500, target: 1, metric: "casesBig" },
+  { id: "play_10", title: "Разогрев", text: "Сыграй 10 раз в слоты, рулетку или кости", reward: 100, target: 10, metric: "gamePlays" },
+  { id: "play_50", title: "В ударе", text: "Сыграй 50 раз в слоты, рулетку или кости", reward: 450, target: 50, metric: "gamePlays" },
+  { id: "win_x10", title: "Джекпот", text: "Выиграй в игре сумму в 10 раз больше ставки", reward: 1500, target: 1, metric: "gameBigWin" },
+  { id: "dep_first", title: "Первое пополнение", text: "Пополни баланс на 10 TON", reward: 150, target: 10, metric: "deposited" },
+  { id: "dep_100", title: "Серебряный путь", text: "Пополни баланс на 100 TON за всё время", reward: 800, target: 100, metric: "deposited" },
+  { id: "invite_1", title: "Друг в игре", text: "Пригласи друга, который пополнит баланс", reward: 700, target: 1, metric: "invited" },
+  { id: "invite_5", title: "Своя команда", text: "Пригласи 5 друзей, которые пополнят баланс", reward: 4000, target: 5, metric: "invited" },
+  { id: "level_gold", title: "Золотой статус", text: "Достигни уровня «Золото»", reward: 2500, target: 2, metric: "level" },
+];
+
+async function metrics(playerId: string, deposited: number): Promise<Metrics> {
+  const up = await sql<{ n: string; wins: string; x2: string }>(
+    `select count(*) as n, count(*) filter (where win) as wins,
+            count(*) filter (where win and target_ton >= source_ton * 2) as x2
+     from upgrade_log where player_id = $1`,
+    [playerId],
+  );
+  const bets = await sql<{ cases: string; big: string; plays: string; jack: string }>(
+    `select count(*) filter (where game like 'case\\_%') as cases,
+            count(*) filter (where game like 'case\\_%' and stake >= 50) as big,
+            count(*) filter (where game in ('slots', 'roulette', 'dice')) as plays,
+            count(*) filter (where game in ('slots', 'roulette', 'dice') and payout >= stake * 10) as jack
+     from bets where player_id = $1 and currency = 'ton'`,
+    [playerId],
+  );
+  const inv = await sql<{ n: string }>(
+    `select count(distinct player_id) as n from referral_earnings where referrer_id = $1`,
+    [playerId],
+  );
+  return {
+    upgrades: Number(up[0]?.n ?? 0),
+    upgradeWins: Number(up[0]?.wins ?? 0),
+    upgradeX2: Number(up[0]?.x2 ?? 0),
+    casesOpened: Number(bets[0]?.cases ?? 0),
+    casesBig: Number(bets[0]?.big ?? 0),
+    gamePlays: Number(bets[0]?.plays ?? 0),
+    gameBigWin: Number(bets[0]?.jack ?? 0),
+    deposited,
+    invited: Number(inv[0]?.n ?? 0),
+    level: levelFor(deposited).index,
+  };
+}
+
+export async function listTasks(playerId: string, deposited: number): Promise<TaskDto[]> {
+  const [m, claimed] = await Promise.all([
+    metrics(playerId, deposited),
+    sql<{ ref: string }>(`select ref from ticket_ledger where player_id = $1 and kind = 'task'`, [playerId]),
+  ]);
+  const done = new Set(claimed.map((c) => c.ref));
+  return TASKS.map((t) => ({
+    id: t.id,
+    title: t.title,
+    text: t.text,
+    reward: t.reward,
+    target: t.target,
+    progress: Math.min(t.target, Math.floor(m[t.metric])),
+    claimed: done.has(t.id),
+  }));
+}
+
+export type ClaimResult =
+  | { ok: true; reward: number; tickets: number }
+  | { ok: false; error: "unknown" | "not_done" | "already" };
+
+export async function claimTask(playerId: string, taskId: string, deposited: number): Promise<ClaimResult> {
+  const def = TASKS.find((t) => t.id === taskId);
+  if (!def) return { ok: false, error: "unknown" };
+  const m = await metrics(playerId, deposited);
+  if (Math.floor(m[def.metric]) < def.target) return { ok: false, error: "not_done" };
+  const rows = await sql<{ tickets: number }>(
+    `with ins as (
+       insert into ticket_ledger (player_id, amount, kind, ref)
+       values ($1, $2::int, 'task', $3)
+       on conflict (player_id, kind, ref) do nothing
+       returning amount
+     ), upd as (
+       update players set tickets = tickets + (select amount from ins)
+       where id = $1 and exists (select 1 from ins)
+       returning tickets
+     )
+     select tickets from upd`,
+    [playerId, def.reward, def.id],
+  );
+  if (!rows[0]) return { ok: false, error: "already" };
+  return { ok: true, reward: def.reward, tickets: Number(rows[0].tickets) };
+}
+

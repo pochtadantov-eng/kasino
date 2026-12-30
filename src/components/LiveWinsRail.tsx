@@ -32,6 +32,10 @@ export function LiveWinsRail({
       data-demo={demo || undefined}
       data-tg={inTelegram || undefined}
     >
+      <span className="live-online">
+        <i aria-hidden />
+        online
+      </span>
       <div className="live-rail">
         <div
           className={`live-rail-track ${snap.animate ? "is-animating" : ""}`}

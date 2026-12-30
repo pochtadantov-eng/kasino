@@ -18,6 +18,8 @@ import { RoulettePlate } from "@/components/RoulettePlate";
 import { PromoCards } from "@/components/PromoCards";
 import { PlayHubPlate } from "@/components/PlayHubPlate";
 import { AccountSheet } from "@/components/AccountSheet";
+import { ProfileScreen } from "@/components/ProfileScreen";
+import { RewardsScreen } from "@/components/RewardsScreen";
 import { AdminReferrals } from "@/components/AdminReferrals";
 import { InviteScreen } from "@/components/InviteScreen";
 import { RatingScreen } from "@/components/RatingScreen";
@@ -48,7 +50,8 @@ type TabId =
   | "rewards"
   | "cases"
   | "upgrade"
-  | "admin";
+  | "admin"
+  | "profile";
 type Payments = {
   stars: boolean;
   ton: boolean;
@@ -93,6 +96,7 @@ export function CasinoApp() {
   const [payments, setPayments] = useState<Payments | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
   const [tab, setTab] = useState<TabId>("home");
   const [game, setGame] = useState<GameId>("slots");
   const [upgradeGift, setUpgradeGift] = useState<ClaimedGift | null>(null);
@@ -111,6 +115,11 @@ export function CasinoApp() {
   const [diceRoll, setDiceRoll] = useState<number | null>(null);
   const [inTelegram, setInTelegram] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setSplashDone(true), 2600);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -331,9 +340,8 @@ export function CasinoApp() {
   }, [tab, returnTab, caseId, casesReturnTab]);
 
   function onTopbarAvatarTap() {
-    if (!isAdmin) return;
-    // Hidden entry: the topbar avatar opens the admin screen for operators only.
-    setTab(tab === "admin" ? "home" : "admin");
+    // the admin screen is reached from inside the profile, for operators only
+    setTab(tab === "profile" ? "home" : "profile");
   }
 
   useEffect(() => {
@@ -530,17 +538,8 @@ export function CasinoApp() {
     );
   }
 
-  if (!player) {
-    return (
-      <main className="shell flex items-center justify-center">
-        <div className="fade-up text-center">
-          <p className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-wide">
-            Nova Gift
-          </p>
-          <p className="mt-2 text-sm text-[var(--muted)]">Загружаем…</p>
-        </div>
-      </main>
-    );
+  if (!player || !splashDone) {
+    return <Splash out={false} />;
   }
 
   return (
@@ -808,11 +807,10 @@ export function CasinoApp() {
 
       {tab === "invite" ? <InviteScreen /> : null}
 
-      {tab === "rewards" ? (
-        <Placeholder
-          title="Награды"
-          text="Скоро: ежедневные награды и задания."
-        />
+      {tab === "rewards" ? <RewardsScreen /> : null}
+
+      {tab === "profile" ? (
+        <ProfileScreen onOpenAdmin={() => setTab("admin")} onOpenRewards={() => setTab("rewards")} />
       ) : null}
 
       <nav className="bottom-nav" aria-label="Навигация">
@@ -849,6 +847,20 @@ export function CasinoApp() {
         ))}
       </nav>
     </main>
+  );
+}
+
+function Splash({ out }: { out: boolean }) {
+  return (
+    <div className={`splash${out ? " is-out" : ""}`} role="status" aria-label="Загрузка">
+      <div className="splash-inner">
+        <span className="splash-logo">Nova Gift</span>
+        <span className="splash-bar" aria-hidden>
+          <i />
+        </span>
+        <span className="splash-note">загрузка</span>
+      </div>
+    </div>
   );
 }
 
@@ -979,15 +991,6 @@ async function sellGiftOnServer(
   } catch {
     return { ok: false, error: "Сеть недоступна" };
   }
-}
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <section className="fade-up px-4 py-10 text-center">
-      <h2 className="text-xl font-bold">{title}</h2>
-      <p className="mx-auto mt-2 max-w-xs text-sm text-[var(--muted)]">{text}</p>
-    </section>
-  );
 }
 
 function InventoryScreen({

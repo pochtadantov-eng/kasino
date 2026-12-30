@@ -15,16 +15,25 @@ export type CaseDef = {
   price: number;
   coverSlug: string;
   accent: string;
+  /** Only these collections can drop here; keeps neighbouring cases from sharing their top prizes. */
+  allow?: string[];
 };
 
 export const CASES: CaseDef[] = [
-  { id: "c1", name: "Летний Лизун", tagline: "Первый шаг к подарку", price: 1, coverSlug: "icecream", accent: "#22b8f0" },
-  { id: "c5", name: "Музыкальный желейка", tagline: "Подарки повеселее", price: 5, coverSlug: "jellybunny", accent: "#ff7a3d" },
-  { id: "c15", name: "Мистер Шляпа", tagline: "Для тех, кто в шляпе", price: 15, coverSlug: "tophat", accent: "#2fc774" },
-  { id: "c25", name: "Напиток Урагана Хокаге", tagline: "Варим что-то дорогое", price: 25, coverSlug: "lovepotion", accent: "#ff4f9a" },
-  { id: "c50", name: "Поцелуй мои ролексы", tagline: "Для серьёзной игры", price: 50, coverSlug: "swisswatch", accent: "#4a7dff" },
-  { id: "c100", name: "Слива с огорода", tagline: "Топовые коллекции", price: 100, coverSlug: "preciouspeach", accent: "#8f52ff" },
-  { id: "c300", name: "Богатый Пепе, бедный Пепе", tagline: "Самый дорогой кейс", price: 300, coverSlug: "plushpepe", accent: "#f2a900" },
+  { id: "c05", name: "Копилка-ферма", tagline: "Фарм по копеечке", price: 0.5, coverSlug: "moneypot", accent: "#9bdc3c", allow: [] },
+  { id: "c1", name: "Летний Лизун", tagline: "Первый шаг к подарку", price: 1, coverSlug: "icecream", accent: "#22b8f0", allow: ["lovepotion", "hangingstar", "lightsword", "gingercookie", "victorymedal", "easteregg"] },
+  { id: "c1b", name: "Лунный сундучок", tagline: "Тонна за тонну", price: 1, coverSlug: "moonpendant", accent: "#7a8cff", allow: ["stellarrocket", "lolpop", "tamagadget", "spicedwine", "deskcalendar", "hexpot"] },
+  { id: "c2", name: "Конфетный налёт", tagline: "Сладко и недорого", price: 2, coverSlug: "lolpop", accent: "#ff6fae", allow: ["lolpop", "icecream", "easteregg", "tamagadget", "homemadecake", "moneypot"] },
+  { id: "c5", name: "Музыкальный желейка", tagline: "Подарки повеселее", price: 5, coverSlug: "jellybunny", accent: "#ff7a3d", allow: ["berrybox", "gingercookie", "jellybunny", "spyagaric", "lightsword", "voodoodoll", "lovepotion"] },
+  { id: "c7", name: "Счастливая семёрка", tagline: "Семь — значит повезёт", price: 7, coverSlug: "luckylocket", accent: "#ffb21f", allow: ["moneypot", "spicedwine", "hexpot", "homemadecake", "deskcalendar", "santahat", "mythmask", "sakuraflower", "crystalball"] },
+  { id: "c8", name: "Восьмёрка бесконечности", tagline: "Ещё один шанс", price: 8, coverSlug: "evileye", accent: "#32d6c4", allow: ["gingercookie", "spyagaric", "lightsword", "moonpendant", "hangingstar", "evileye", "skullflower", "flyingbroom", "recordplayer"] },
+  { id: "c15", name: "Мистер Шляпа", tagline: "Для тех, кто в шляпе", price: 15, coverSlug: "tophat", accent: "#2fc774", allow: ["tophat", "kissedfrog", "genielamp", "lovepotion", "skullflower", "evileye", "luckylocket", "recordplayer", "trappedheart", "toybear"] },
+  { id: "c25", name: "Напиток Урагана Хокаге", tagline: "Варим что-то дорогое", price: 25, coverSlug: "lovepotion", accent: "#ff4f9a", allow: ["trappedheart", "crystalball", "electricskull", "eternalrose", "sakuraflower", "spyagaric", "toybear", "signetring", "diamondring", "genielamp"] },
+  { id: "c50", name: "Поцелуй мои ролексы", tagline: "Для серьёзной игры", price: 50, coverSlug: "swisswatch", accent: "#4a7dff", allow: ["nekohelmet", "voodoodoll", "kissedfrog", "magicpotion", "minioscar", "swisswatch", "scaredcat", "signetring", "diamondring", "electricskull"] },
+  { id: "c100", name: "Слива с огорода", tagline: "Топовые коллекции", price: 100, coverSlug: "preciouspeach", accent: "#8f52ff", allow: ["preciouspeach", "scaredcat", "perfumebottle", "minioscar", "swisswatch", "kissedfrog", "magicpotion", "voodoodoll", "nekohelmet"] },
+  { id: "c300", name: "Богатый Пепе, бедный Пепе", tagline: "Крупные призы", price: 300, coverSlug: "plushpepe", accent: "#f2a900", allow: ["resistancedog", "durovscap", "lootbag", "heroichelmet", "astralshard", "perfumebottle", "plushpepe"] },
+  { id: "c500", name: "Золотая лихорадка", tagline: "Для тех, кто пришёл за большим", price: 500, coverSlug: "heartlocket", accent: "#ffcf3a", allow: ["heartlocket", "plushpepe", "scaredcat", "preciouspeach", "astralshard"] },
+  { id: "c1000", name: "Королевская ложа", tagline: "Самый дорогой кейс", price: 1000, coverSlug: "durovscap", accent: "#e8465b", allow: ["plushpepe", "heartlocket", "durovscap", "resistancedog"] },
 ];
 
 /** The daily case: opens for nothing, once per FREE_CASE_HOURS. */
@@ -154,9 +163,10 @@ function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-function giftPool(floors: Record<string, number>) {
+function giftPool(floors: Record<string, number>, allow?: string[]) {
   const out: { slug: string; name: string; value: number }[] = [];
   for (const c of GIFT_COLLECTIONS) {
+    if (allow && !allow.includes(c.slug)) continue;
     const value = floors[c.slug] ?? FALLBACK_FLOORS[c.slug];
     if (typeof value === "number" && value > 0) {
       out.push({ slug: c.slug, name: c.name, value });
@@ -216,7 +226,7 @@ function buildFreeCaseTable(floors: Record<string, number>): CaseTable {
 export function buildCaseTable(def: CaseDef, floors: Record<string, number>): CaseTable {
   if (def.id === FREE_CASE.id) return buildFreeCaseTable(floors);
   const P = def.price;
-  const pool = giftPool(floors);
+  const pool = giftPool(floors, def.allow);
 
   // --- Loss group: always below price ---
   const lossTon: RawPrize[] = [

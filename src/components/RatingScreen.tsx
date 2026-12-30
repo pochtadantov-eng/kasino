@@ -42,7 +42,10 @@ function Prize({ tier }: { tier: PrizeTier }) {
 function Spent({ value }: { value: number }) {
   return (
     <span className="rt-spent">
-      {ton(value)} <TonIcon size={13} />
+      <small className="rt-cap">потрачено</small>
+      <span className="rt-amt">
+        {ton(value)} <TonIcon size={13} />
+      </span>
     </span>
   );
 }
@@ -53,7 +56,10 @@ function Price({ tier, prices }: { tier: PrizeTier; prices: Rating["prices"] }) 
   if (!value) return null;
   return (
     <span className="rt-price">
-      {Math.round(value).toLocaleString("ru-RU")} <TonIcon size={12} />
+      <small className="rt-cap">приз</small>
+      <span className="rt-amt">
+        {Math.round(value).toLocaleString("ru-RU")} <TonIcon size={12} />
+      </span>
     </span>
   );
 }
@@ -68,7 +74,7 @@ function Step({ place, row, prices }: { place: number; row: RatingRow | undefine
       <Price tier={tier} prices={prices} />
       <Avatar row={row} />
       <span className="rt-name">{row ? row.name : "Свободно"}</span>
-      {row ? <Spent value={row.spent} /> : <span className="rt-spent">—</span>}
+      {row ? <Spent value={row.spent} /> : <span className="rt-spent"><span className="rt-amt">—</span></span>}
     </div>
   );
 }

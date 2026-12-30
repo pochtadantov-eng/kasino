@@ -11,6 +11,7 @@ import {
   restoreGift,
   takeGifts,
 } from "@/lib/giftInventory";
+import { sql } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   clampChance,
@@ -106,6 +107,11 @@ export async function POST(request: Request) {
       return Response.json({ error: message }, { status: 500 });
     }
   }
+
+  await sql(
+    `insert into upgrade_log (player_id, source_ton, target_ton, chance, win) values ($1, $2, $3, $4, $5)`,
+    [auth.player.id, sourceTon, targetTon, chance, win],
+  ).catch((error: unknown) => console.error("upgrade log failed", error));
 
   return Response.json({
     win,

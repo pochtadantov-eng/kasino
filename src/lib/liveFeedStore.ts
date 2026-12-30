@@ -10,7 +10,7 @@ import {
 } from "@/lib/telegramGifts";
 
 const MAX_ITEMS = 16;
-const STEP_PX = 80;
+const STEP_PX = 68;
 
 export type LiveFeedSnapshot = {
   wins: LiveWin[];

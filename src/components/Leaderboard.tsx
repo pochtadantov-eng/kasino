@@ -31,7 +31,10 @@ export function Leaderboard({ entries }: { entries: Winner[] }) {
           <Avatar entry={entry} />
           <span className="rt-name">{entry.nickname}</span>
           <span className="rt-spent">
-            {entry.totalWon.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} <TonIcon size={13} />
+            <small className="rt-cap">выиграно</small>
+            <span className="rt-amt">
+              {entry.totalWon.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} <TonIcon size={13} />
+            </span>
           </span>
         </li>
       ))}

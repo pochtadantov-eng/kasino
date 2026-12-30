@@ -209,6 +209,13 @@ export function UpgradeEpic({
   const chance = source && target ? odds.chance : preset ? presetNominalChance(preset) : 0;
   const ready = Boolean(source && target && chance > 0);
 
+  // at rest the pointer waits where the green zone begins
+  useEffect(() => {
+    if (spinning) return;
+    setNeedleDeg(chance > 0 ? greenSector(chance).start : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chance]);
+
   function selectPreset(next: Preset) {
     if (!source || busy) return;
     const { ideal } = presetTargetBand(sourceTon, next);

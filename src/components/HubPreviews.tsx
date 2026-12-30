@@ -519,15 +519,15 @@ export function CasesScene() {
       <Art slug={CASE_PRIZES[index]!} className="gp-case-prize" />
       <svg viewBox="0 0 100 100" className="gp-case-box">
         <g className="gp-case-body">
-          <rect x="17" y="58" width="66" height="38" rx="7" fill="#ff5d8f" />
-          <rect x="17" y="58" width="66" height="9" fill="#c92c62" />
-          <rect x="43" y="58" width="14" height="38" fill="#ffd23f" />
-          <rect x="17" y="58" width="66" height="38" rx="7" fill="none" />
+          <rect x="18" y="56" width="64" height="40" rx="6" fill="#ff5d8f" />
+          <rect x="18" y="56" width="64" height="10" fill="#d93670" />
+          <rect x="44" y="56" width="12" height="40" fill="#ffd23f" />
+          <rect x="18" y="86" width="64" height="10" rx="6" fill="#c92c62" opacity="0.55" />
         </g>
         <g className="gp-case-lid">
-          <path d="M50 44C38 28 24 36 34 44ZM50 44c12-16 26-8 16 0Z" fill="#ffd23f" />
-          <rect x="11" y="44" width="78" height="17" rx="6" fill="#ff7aa6" />
-          <rect x="43" y="44" width="14" height="17" fill="#ffe27a" />
+          <path d="M50 42C38 24 22 32 33 42ZM50 42C62 24 78 32 67 42Z" fill="#ffd23f" />
+          <rect x="13" y="42" width="74" height="17" rx="5" fill="#ff7aa6" />
+          <rect x="44" y="42" width="12" height="17" fill="#ffe27a" />
         </g>
       </svg>
       <Sparks />

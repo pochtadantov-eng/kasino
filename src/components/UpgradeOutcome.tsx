@@ -7,76 +7,13 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { GiftLottie } from "@/components/GiftLottie";
 import { TonIcon } from "@/components/TonIcon";
-import { playCoinDing, playLoseTrombone, playWinFanfare } from "@/lib/caseSound";
+import { playCoinDing, playWinFanfare } from "@/lib/caseSound";
 import type { ClaimedGift } from "@/lib/claimedGifts";
 import { giftImageFallbacks } from "@/lib/telegramGifts";
 import { formatTon } from "@/lib/upgradeOdds";
 
 const W = 224;
 const H = 296;
-const COLS = 5;
-const ROWS = 7;
-
-/** Lines of the two cracks, drawn from where the card was hit. */
-const CRACKS = [
-  ["M112 118 L96 92 L104 70 L84 44 L88 0", "M112 118 L140 132 L150 158 L186 168 L224 196", "M112 118 L80 130 L62 120 L30 136 L0 128"],
-  [
-    "M112 118 L134 98 L132 72 L168 50 L176 14 L196 0",
-    "M112 118 L104 152 L118 180 L98 214 L110 254 L96 296",
-    "M112 118 L74 102 L48 72 L0 56",
-    "M112 118 L150 118 L170 104 L224 96",
-    "M112 118 L90 162 L48 188 L30 232 L0 250",
-    "M84 98 L96 92 L134 98 L146 120 L130 146 L104 152 L80 130 L84 98",
-  ],
-];
-
-type Shard = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  clip: string;
-  dx: number;
-  lift: number;
-  spin: number;
-  delay: number;
-};
-
-/** Cuts the card into jagged triangles that still fit together exactly. */
-function makeShards(): Shard[] {
-  const points = Array.from({ length: ROWS + 1 }, (_, r) =>
-    Array.from({ length: COLS + 1 }, (_, c) => {
-      const jitter = (edge: boolean, size: number) => (edge ? 0 : (Math.random() - 0.5) * size * 0.65);
-      return {
-        x: (c * W) / COLS + jitter(c === 0 || c === COLS, W / COLS),
-        y: (r * H) / ROWS + jitter(r === 0 || r === ROWS, H / ROWS),
-      };
-    }),
-  );
-  const shards: Shard[] = [];
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const [a, b, d, e] = [points[r]![c]!, points[r]![c + 1]!, points[r + 1]![c]!, points[r + 1]![c + 1]!];
-      for (const tri of [[a, b, e], [a, e, d]]) {
-        const left = Math.min(...tri.map((p) => p.x));
-        const top = Math.min(...tri.map((p) => p.y));
-        const centre = tri.reduce((sum, p) => sum + p.x, 0) / 3;
-        shards.push({
-          left,
-          top,
-          width: Math.max(...tri.map((p) => p.x)) - left,
-          height: Math.max(...tri.map((p) => p.y)) - top,
-          clip: `polygon(${tri.map((p) => `${p.x - left}px ${p.y - top}px`).join(",")})`,
-          dx: (centre - W / 2) * (0.5 + Math.random() * 0.8),
-          lift: 20 + Math.random() * 55,
-          spin: (Math.random() - 0.5) * 420,
-          delay: Math.random() * 0.08,
-        });
-      }
-    }
-  }
-  return shards;
-}
 
 /** Where the staked gift stood on the screen: its centre and width. */
 export type GiftSpot = { x: number; y: number; size: number };
@@ -111,9 +48,7 @@ export function UpgradeOutcome({
 }) {
   const win = kind === "win";
   const [step, setStep] = useState(0);
-  const [shards] = useState(makeShards);
   const [start] = useState(() => liftOff(from));
-  const [art, setArt] = useState("");
   const [artIndex, setArtIndex] = useState(0);
   const [flight, setFlight] = useState({ x: 0, y: 0 });
   const card = useRef<HTMLDivElement>(null);
@@ -152,21 +87,13 @@ export function UpgradeOutcome({
         done.current();
       });
     } else {
-      // the gift reaches the middle first; each "уа" then lands with a blow
-      at(500, () => {
-        playLoseTrombone();
-        setStep(1);
-        buzz("light");
-      });
+      // silent: the gift arrives, a hammer hits it, it splits in two and is gone
+      at(500, () => setStep(1));
       at(880, () => {
         setStep(2);
-        buzz("medium");
-      });
-      at(1260, () => {
-        setStep(3);
         buzz("heavy");
       });
-      at(2200, () => done.current());
+      at(1900, () => done.current());
     }
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [win]);
@@ -185,7 +112,7 @@ export function UpgradeOutcome({
 
   return createPortal(
     <div
-      className={`uo is-${kind}${win && step === 1 ? " is-leaving" : ""}${step === 3 ? " is-burst" : ""}`}
+      className={`uo is-${kind}${win && step === 1 ? " is-leaving" : ""}${step === 2 ? " is-burst" : ""}`}
       role="status"
       onClick={() => done.current()}
     >
@@ -216,47 +143,53 @@ export function UpgradeOutcome({
               {caption}
             </motion.div>
           </>
-        ) : step < 3 ? (
+        ) : step < 2 ? (
           <motion.div
-            className={`uo-card${step ? " is-hurt" : ""}`}
+            className="uo-card"
             initial={start}
-            // a harder shake with every crack
-            animate={{ scale: 1, y: 0, opacity: 1, x: step ? [0, -9 * step, 8 * step, -5 * step, 0] : 0 }}
-            transition={{ duration: step ? 0.25 : 0.45, ease: [0.3, 0.75, 0.3, 1] }}
+            animate={{ scale: 1, y: 0, opacity: 1, x: 0 }}
+            transition={{ duration: 0.45, ease: [0.3, 0.75, 0.3, 1] }}
           >
             <img
               className="uo-art"
               src={still}
               alt=""
-              onLoad={(e) => setArt(e.currentTarget.src)}
               onError={() => setArtIndex((i) => Math.min(i + 1, sources.length - 1))}
             />
             {caption}
-            <svg className="uo-cracks" viewBox={`0 0 ${W} ${H}`} aria-hidden>
-              {CRACKS.slice(0, step).flat().map((d) => (
-                <path key={d} d={d} pathLength={1} />
-              ))}
-            </svg>
+            {step === 1 ? (
+              <motion.svg
+                className="uo-hammer"
+                viewBox="0 0 120 120"
+                aria-hidden
+                initial={{ rotate: -75, y: -70, opacity: 0 }}
+                animate={{ rotate: [-75, -75, 18], y: [-70, -40, 0], opacity: [0, 1, 1] }}
+                transition={{ duration: 0.36, ease: "easeIn" }}
+              >
+                <rect x="54" y="38" width="12" height="76" rx="5" fill="#8b5a2b" />
+                <rect x="22" y="14" width="76" height="34" rx="7" fill="#9aa3b5" stroke="#5b6475" strokeWidth="3" />
+                <rect x="22" y="14" width="76" height="9" rx="4" fill="#c7cedc" />
+              </motion.svg>
+            ) : null}
           </motion.div>
         ) : (
-          shards.map((s, i) => (
-            <motion.span
-              key={i}
-              className="uo-shard"
-              style={{
-                left: s.left,
-                top: s.top,
-                width: s.width,
-                height: s.height,
-                clipPath: s.clip,
-                backgroundImage: art ? `url("${art}")` : undefined,
-                backgroundSize: `${W}px ${W}px`,
-                backgroundPosition: `${-s.left}px ${-s.top}px`,
+          (["left", "right"] as const).map((side) => (
+            <motion.div
+              key={side}
+              className="uo-card uo-half"
+              style={{ clipPath: side === "left" ? "inset(0 50% 0 0)" : "inset(0 0 0 50%)" }}
+              initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
+              animate={{
+                x: side === "left" ? -46 : 46,
+                y: [0, 8, 340],
+                rotate: side === "left" ? -16 : 16,
+                opacity: [1, 1, 0],
               }}
-              initial={{ x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 }}
-              animate={{ x: s.dx, y: [0, -s.lift, 520], rotate: s.spin, opacity: [1, 1, 0], scale: 0.35 }}
-              transition={{ duration: 0.75, delay: s.delay, ease: "easeIn" }}
-            />
+              transition={{ duration: 0.85, ease: "easeIn" }}
+            >
+              <img className="uo-art" src={still} alt="" />
+              {caption}
+            </motion.div>
           ))
         )}
       </div>
