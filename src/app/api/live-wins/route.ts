@@ -71,14 +71,17 @@ export async function GET() {
 
   // A shared time-based demo timeline: independent of browser sessions and server restarts.
   // Local art avoids random NFT probes delaying the feed.
-  const common = ["homemadecake", "lolpop", "gingercookie", "deskcalendar", "santahat", "jinglebell"];
-  const rare = ["plushpepe", "heartlocket", "durovscap", "swisswatch"];
+  const giftRotation = [
+    "homemadecake", "lolpop", "gingercookie", "deskcalendar", "santahat",
+    "jinglebell", "tamagadget", "nekohelmet", "moneypot", "genielamp",
+    "mythmask", "lootbag", "voodoodoll", "heartlocket", "durovscap", "swisswatch",
+  ];
+  const tonRotation = ["1.4", "2.8", "0.7", "4.2", "1.1", "3.6", "6.5", "0.9"];
   const slot = Math.floor(Date.now() / 5000);
   for (let offset = 0; offset < 16; offset += 1) {
     const tick = slot - offset;
-    const premium = tick % 360 === 0;
-    const ton = !premium && tick % 4 === 0;
-    const slug = premium ? rare[Math.floor(tick / 360) % rare.length]! : common[(tick * 7 + Math.floor(tick / 13)) % common.length]!;
+    const ton = tick % 3 === 0;
+    const slug = giftRotation[((tick % giftRotation.length) + giftRotation.length) % giftRotation.length]!;
     stamped.push({
       at: tick * 5000,
       win: {
@@ -87,8 +90,8 @@ export async function GET() {
         player: "Demo",
         bg: "",
         tone: "color",
-        title: ton ? `${((tick % 45 + 5) / 10).toFixed(1)} TON` : slug,
-        subtitle: "Демо",
+        title: ton ? `${tonRotation[((tick % tonRotation.length) + tonRotation.length) % tonRotation.length]} TON` : slug,
+        subtitle: ton ? "Пополнение" : "Подарок",
         slug: ton ? undefined : slug,
         imageUrl: ton ? undefined : `/art/gifts/${slug}.webp`,
         demo: true,
