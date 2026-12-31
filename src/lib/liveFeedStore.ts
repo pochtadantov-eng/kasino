@@ -22,14 +22,25 @@ async function poll() {
     const data = await response.json() as { wins?: LiveWin[] };
     if (!Array.isArray(data.wins)) return;
     const wins = data.wins.slice(0, 16);
-    if (wins.map(w => w.id).join() === snapshot.wins.map(w => w.id).join()) return;
-    const slide = snapshot.wins.length > 0 && wins[1]?.id === snapshot.wins[0]?.id;
+    if (snapshot.wins.length === 0) {
+      snapshot = { wins, shift: 0, animate: false };
+      emit();
+      return;
+    }
+
+    // The API contains both demo and real events. Consume only one unseen
+    // event per tick so the rail never inserts several cards at once.
+    const currentIds = new Set(snapshot.wins.map((w) => w.id));
+    const incoming = wins.find((w) => !currentIds.has(w.id));
+    if (!incoming) return;
+    const nextWins = [incoming, ...snapshot.wins].slice(0, 16);
+    const slide = true;
     const current = ++revision;
-    snapshot = { wins, shift: slide ? -68 : 0, animate: false };
+    snapshot = { wins: nextWins, shift: -68, animate: false };
     emit();
     if (slide) requestAnimationFrame(() => requestAnimationFrame(() => {
       if (current !== revision) return;
-      snapshot = { wins, shift: 0, animate: true };
+      snapshot = { wins: nextWins, shift: 0, animate: true };
       emit();
     }));
   } catch {
