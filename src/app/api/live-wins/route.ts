@@ -77,12 +77,13 @@ export async function GET() {
     "mythmask", "lootbag", "voodoodoll", "heartlocket", "durovscap", "swisswatch",
   ];
   const tonRotation = ["1.4", "2.8", "0.7", "4.2", "1.1", "3.6", "6.5", "0.9"];
+  const demoStamped: { at: number; win: LiveWin }[] = [];
   const slot = Math.floor(Date.now() / 5000);
   for (let offset = 0; offset < 16; offset += 1) {
     const tick = slot - offset;
     const ton = tick % 3 === 0;
     const slug = giftRotation[((tick % giftRotation.length) + giftRotation.length) % giftRotation.length]!;
-    stamped.push({
+    demoStamped.push({
       at: tick * 5000,
       win: {
         id: `demo-v2-${tick}`,
@@ -99,5 +100,16 @@ export async function GET() {
     });
   }
   stamped.sort((a, b) => b.at - a.at);
-  return Response.json({ wins: stamped.slice(0, 16).map((x) => x.win) }, { headers: { "cache-control": "private, no-store" } });
+  demoStamped.sort((a, b) => b.at - a.at);
+
+  // Keep real wins visible alongside the demo timeline instead of letting the
+  // newest generated events push them out of the 16-tile window.
+  const mixed: { at: number; win: LiveWin }[] = [];
+  const real = stamped.slice(0, 8);
+  const demo = demoStamped.slice(0, 8);
+  for (let i = 0; i < Math.max(real.length, demo.length); i += 1) {
+    if (real[i]) mixed.push(real[i]!);
+    if (demo[i]) mixed.push(demo[i]!);
+  }
+  return Response.json({ wins: mixed.slice(0, 16).map((x) => x.win) }, { headers: { "cache-control": "private, no-store" } });
 }
