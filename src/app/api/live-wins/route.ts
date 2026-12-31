@@ -3,7 +3,7 @@ import { requirePlayer } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { type LiveWin } from "@/lib/telegramGifts";
 
-/** Gifts real players actually won in cases and upgrades. Operators and guests are left out. */
+/** Gifts and payouts from real players, shown alongside the demo timeline. */
 export async function GET() {
   const auth = await requirePlayer();
   if (!auth.ok) return auth.response;
@@ -20,10 +20,10 @@ export async function GET() {
      from player_gifts g join players p on p.id = g.player_id
      where g.source in ('case', 'upgrade')
        and p.telegram_id is not null
-       and not (p.telegram_id = any($1::bigint[]))
+       and (p.id = $2 or not (p.telegram_id = any($1::bigint[])))
      order by g.created_at desc
      limit 16`,
-    [adminTelegramIds()],
+    [adminTelegramIds(), auth.player.id],
   );
 
   const wins: LiveWin[] = rows.map((r) => ({
@@ -48,10 +48,10 @@ export async function GET() {
      where b.payout > b.stake
        and ((b.currency = 'ton' and b.payout >= 1) or (b.currency = 'stars' and b.payout >= 100))
        and p.telegram_id is not null
-       and not (p.telegram_id = any($1::bigint[]))
+       and (p.id = $2 or not (p.telegram_id = any($1::bigint[])))
      order by b.created_at desc
      limit 16`,
-    [adminTelegramIds()],
+    [adminTelegramIds(), auth.player.id],
   );
   const stamped: { at: number; win: LiveWin }[] = rows.map((r, i) => ({ at: Date.parse(r.created_at), win: wins[i]! }));
   for (const b of bets) {
@@ -105,8 +105,8 @@ export async function GET() {
   // Keep real wins visible alongside the demo timeline instead of letting the
   // newest generated events push them out of the 16-tile window.
   const mixed: { at: number; win: LiveWin }[] = [];
-  const real = stamped.slice(0, 8);
-  const demo = demoStamped.slice(0, 8);
+  const real = stamped.slice(0, 4);
+  const demo = demoStamped.slice(0, 12);
   for (let i = 0; i < Math.max(real.length, demo.length); i += 1) {
     if (real[i]) mixed.push(real[i]!);
     if (demo[i]) mixed.push(demo[i]!);
